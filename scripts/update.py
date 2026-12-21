@@ -1,0 +1,411 @@
+#!/usr/bin/env python3
+"""每日市場資料更新腳本(只使用 Python 標準函式庫,不需安裝任何套件)。
+
+資料來源:
+  台股指數:證交所 TWSE「每日市場成交資訊」FMTQIK(官方)
+  台股個股:證交所 OpenAPI STOCK_DAY_ALL(官方)
+  美股:    Yahoo Finance 圖表介面(非官方),失敗時改用 Stooq 免費 CSV
+
+輸出:專案根目錄的 data.js(網頁讀取用)。
+任何一段抓取失敗時,會保留上一次的資料並把原因記在 errors。
+"""
+import csv
+import io
+import json
+import os
+import sys
+import time
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from urllib.parse import quote
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA_FILE = os.path.join(ROOT, "data.js")
+WATCH_FILE = os.path.join(ROOT, "watchlist.json")
+TPE = timezone(timedelta(hours=8))
+UA = {"User-Agent": "Mozilla/5.0 (compatible; market-daily/1.0)"}
+PREFIX = "window.MARKET_DATA = "
+
+US_INDICES = [
+    ("^DJI", "道瓊工業"),
+    ("^GSPC", "標普 500"),
+    ("^IXIC", "那斯達克"),
+    ("^SOX", "費城半導體"),
+]
+STOOQ_MAP = {"^DJI": "^dji", "^GSPC": "^spx", "^IXIC": "^ndq", "^SOX": "^sox"}
+
+
+# ---------- 共用工具 ----------
+def http_get(url, retries=3, timeout=30):
+    last = None
+    for i in range(retries):
+        try:
+            req = urllib.request.Request(url, headers=UA)
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read().decode("utf-8", "replace")
+        except Exception as e:  # noqa: BLE001
+            last = e
+            time.sleep(2 * (i + 1))
+    raise RuntimeError(f"{url} -> {last}")
+
+
+def num(s):
+    if s is None:
+        return None
+    s = str(s).replace(",", "").replace("+", "").strip()
+    if s in ("", "--", "-"):
+        return None
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+def make_quote(close, prev, date):
+    return {
+        "date": date,
+        "close": round(close, 2),
+        "change": round(close - prev, 2),
+        "pct": round((close - prev) / prev * 100, 2) if prev else None,
+    }
+
+
+# ---------- 台股 ----------
+def roc_to_iso(s):
+    y, m, d = s.strip().split("/")
+    return f"{int(y) + 1911:04d}-{int(m):02d}-{int(d):02d}"
+
+
+def parse_fmtqik(rows):
+    """rows: [日期, 成交股數, 成交金額, 成交筆數, 加權指數, 漲跌點數]"""
+    last = rows[-1]
+    close, change = num(last[4]), num(last[5])
+    if close is None or change is None:
+        raise RuntimeError("FMTQIK 欄位無法解析")
+    prev = close - change
+    return {
+        "date": roc_to_iso(last[0]),
+        "close": round(close, 2),
+        "change": round(change, 2),
+        "pct": round(change / prev * 100, 2) if prev else None,
+        "turnover": num(last[2]),  # 單位:元
+    }
+
+
+def fmtqik_rows(first_day):
+    d = first_day.strftime("%Y%m%d")
+    urls = [
+        f"https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK?date={d}&response=json",
+        f"https://www.twse.com.tw/exchangeReport/FMTQIK?response=json&date={d}",
+    ]
+    for u in urls:
+        try:
+            j = json.loads(http_get(u))
+            if j.get("stat") == "OK" and j.get("data"):
+                return j["data"]
+        except Exception as e:  # noqa: BLE001
+            print("  warn:", e)
+    return []
+
+
+def fetch_tw_index():
+    today = datetime.now(TPE).date()
+    first = today.replace(day=1)
+    prev_first = (first - timedelta(days=1)).replace(day=1)
+    rows = fmtqik_rows(first)
+    if not rows:  # 月初尚無資料
+        rows = fmtqik_rows(prev_first)
+    if not rows:
+        raise RuntimeError("TWSE FMTQIK 沒有資料")
+    return parse_fmtqik(rows)
+
+
+def parse_tw_stocks(raw, codes):
+    items = {}
+    pool = []
+    for r in raw:
+        close = num(r.get("ClosingPrice"))
+        chg = num(r.get("Change"))
+        if close is None:
+            continue
+        prev = close - chg if chg is not None else None
+        pct = round(chg / prev * 100, 2) if prev and prev > 0 else None
+        it = {
+            "code": r.get("Code"),
+            "name": r.get("Name"),
+            "close": close,
+            "change": chg,
+            "pct": pct,
+            "value": num(r.get("TradeValue")) or 0,
+        }
+        items[it["code"]] = it
+        code = it["code"] or ""
+        if len(code) == 4 and code.isdigit():
+            pool.append(it)
+    watch = [items[c] for c in codes if c in items]
+    top = sorted(pool, key=lambda x: x["value"], reverse=True)[:5]
+    strip = lambda L: [{k: v for k, v in x.items() if k != "value"} for x in L]  # noqa: E731
+    return strip(watch), strip(top)
+
+
+def fetch_tw_stocks(codes):
+    raw = json.loads(http_get("https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL"))
+    return parse_tw_stocks(raw, codes)
+
+
+def find_key(row, *subs):
+    for k in row:
+        if all(s in k for s in subs):
+            return k
+    return None
+
+
+def roc_ym(s):
+    """'11511' -> '2026/11'"""
+    s = str(s or "").strip()
+    if len(s) < 4 or not s.isdigit():
+        return s
+    return f"{int(s[:-2]) + 1911}/{s[-2:]}"
+
+
+def parse_revenue(raw, codes):
+    """證交所 t187ap05_L 月營收。欄位名稱以關鍵字比對,避免全形或括號差異。"""
+    out = {}
+    for r in raw:
+        code = r.get("公司代號")
+        if code not in codes:
+            continue
+        kr = find_key(r, "當月營收")
+        ky = find_key(r, "去年同月增減")
+        out[code] = {
+            "revenue_month": roc_ym(r.get("資料年月")),
+            "revenue": num(r.get(kr)) if kr else None,  # 單位:仟元
+            "revenue_yoy": num(r.get(ky)) if ky else None,
+        }
+    return out
+
+
+def parse_eps(raw, codes):
+    """證交所 t187ap14_L 綜合損益表(最近一季)。"""
+    out = {}
+    for r in raw:
+        code = r.get("公司代號")
+        if code not in codes:
+            continue
+        ke = find_key(r, "基本每股盈餘")
+        if not ke:
+            continue
+        y, q = r.get("年度"), r.get("季別")
+        period = f"{int(y) + 1911}Q{q}" if str(y).isdigit() and q else None
+        out[code] = {"eps": num(r.get(ke)), "eps_period": period}
+    return out
+
+
+def fetch_tw_fundamentals(codes):
+    base = "https://openapi.twse.com.tw/v1/opendata/"
+    res = {c: {} for c in codes}
+    errs = []
+    for name, parser in (("t187ap05_L", parse_revenue), ("t187ap14_L", parse_eps)):
+        try:
+            raw = json.loads(http_get(base + name))
+            for c, v in parser(raw, set(codes)).items():
+                res[c].update(v)
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"{name}: {e}")
+    return res, errs
+
+
+# ---------- 估值篩選用資料 ----------
+def yahoo_year(sym):
+    """近一年收盤、52 週高點(Yahoo 非官方介面)。"""
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(sym)}?range=1y&interval=1d"
+    res = json.loads(http_get(url))["chart"]["result"][0]
+    q = res["indicators"]["quote"][0]
+    closes = [c for c in q["close"] if c is not None]
+    highs = [h for h in q["high"] if h is not None]
+    if not closes or not highs:
+        raise RuntimeError("Yahoo 無資料")
+    off = res["meta"].get("gmtoffset", 0)
+    date = datetime.fromtimestamp(res["timestamp"][-1] + off, timezone.utc).strftime("%Y-%m-%d")
+    return {"close": round(closes[-1], 2), "high52": round(max(highs), 2), "date": date}
+
+
+def tw_price_year(code):
+    last = None
+    for suffix in (".TW", ".TWO"):  # 上市 .TW、上櫃 .TWO
+        try:
+            return yahoo_year(code + suffix)
+        except Exception as e:  # noqa: BLE001
+            last = e
+    raise RuntimeError(f"{code}: {last}")
+
+
+def pick(row, *names):
+    for n in names:
+        if n in row:
+            return row[n]
+    return None
+
+
+def parse_bwibbu(raw, codes):
+    """證交所 BWIBBU_ALL:本益比、殖利率、股價淨值比(僅上市股票)。"""
+    out = {}
+    for r in raw:
+        code = pick(r, "Code", "證券代號", "股票代號")
+        if code not in codes:
+            continue
+        out[code] = {
+            "pe": num(pick(r, "PEratio", "本益比")),
+            "pb": num(pick(r, "PBratio", "股價淨值比")),
+            "dy": num(pick(r, "DividendYield", "殖利率(%)")),
+        }
+    return out
+
+
+def fetch_screen(codes):
+    res = {c: {} for c in codes}
+    errs = []
+    for c in codes:
+        try:
+            res[c].update(tw_price_year(c))
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"篩選 {e}")
+    try:
+        raw = json.loads(http_get("https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_ALL"))
+        for c, v in parse_bwibbu(raw, set(codes)).items():
+            res[c].update(v)
+    except Exception as e:  # noqa: BLE001
+        errs.append(f"BWIBBU_ALL: {e}")
+    return res, errs
+
+
+# ---------- 美股 ----------
+def yahoo_quote(sym):
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(sym)}?range=10d&interval=1d"
+    res = json.loads(http_get(url))["chart"]["result"][0]
+    pts = [
+        (t, c)
+        for t, c in zip(res["timestamp"], res["indicators"]["quote"][0]["close"])
+        if c is not None
+    ]
+    if len(pts) < 2:
+        raise RuntimeError("Yahoo 資料不足")
+    off = res["meta"].get("gmtoffset", 0)
+    (_, c0), (t1, c1) = pts[-2], pts[-1]
+    date = datetime.fromtimestamp(t1 + off, timezone.utc).strftime("%Y-%m-%d")
+    return make_quote(c1, c0, date)
+
+
+def stooq_quote(sym):
+    s = STOOQ_MAP.get(sym, sym.lower() + ".us")
+    text = http_get(f"https://stooq.com/q/d/l/?s={quote(s)}&i=d")
+    rows = [r for r in csv.DictReader(io.StringIO(text)) if num(r.get("Close")) is not None]
+    if len(rows) < 2:
+        raise RuntimeError("Stooq 資料不足")
+    return make_quote(num(rows[-1]["Close"]), num(rows[-2]["Close"]), rows[-1]["Date"])
+
+
+def us_quote(sym):
+    try:
+        return yahoo_quote(sym)
+    except Exception as e:  # noqa: BLE001
+        print(f"  {sym}: Yahoo 失敗({e}),改用 Stooq")
+        return stooq_quote(sym)
+
+
+def fetch_us(symbols):
+    indices, stocks, errs = [], [], []
+    for sym, name in US_INDICES:
+        try:
+            q = us_quote(sym)
+            q.update(symbol=sym, name=name)
+            indices.append(q)
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"{sym}: {e}")
+    for sym in symbols:
+        try:
+            q = us_quote(sym)
+            q.update(symbol=sym, name=sym)
+            stocks.append(q)
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"{sym}: {e}")
+    return indices, stocks, errs
+
+
+# ---------- 主程式 ----------
+def load_old():
+    try:
+        with open(DATA_FILE, encoding="utf-8") as f:
+            text = f.read().strip()
+        return json.loads(text[len(PREFIX):].rstrip(";"))
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def main():
+    with open(WATCH_FILE, encoding="utf-8") as f:
+        watch = json.load(f)
+    data = load_old()
+    data.setdefault("tw", {})
+    data.setdefault("us", {})
+    errors = []
+
+    print("台股指數…")
+    try:
+        data["tw"]["index"] = fetch_tw_index()
+    except Exception as e:  # noqa: BLE001
+        errors.append(f"台股指數: {e}")
+
+    print("台股個股…")
+    try:
+        watchlist, top = fetch_tw_stocks(watch.get("tw", []))
+        data["tw"]["stocks"], data["tw"]["top"] = watchlist, top
+    except Exception as e:  # noqa: BLE001
+        errors.append(f"台股個股: {e}")
+
+    print("科技研究標的(股價、月營收、EPS)…")
+    rcodes = watch.get("research", [])
+    if rcodes:
+        try:
+            quotes, _ = fetch_tw_stocks(rcodes)
+            res = {q["code"]: {k: q[k] for k in ("close", "change", "pct")} for q in quotes}
+            funds, ferrs = fetch_tw_fundamentals(rcodes)
+            for c, v in funds.items():
+                res.setdefault(c, {}).update(v)
+            data["tw"]["research"] = res
+            errors += ferrs
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"科技研究標的: {e}")
+
+    scodes = watch.get("screen", [])
+    if scodes:
+        print("預收款×估值篩選標的…")
+        try:
+            sres, serrs = fetch_screen(scodes)
+            data["screen"] = sres
+            errors += serrs
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"篩選標的: {e}")
+
+    print("美股…")
+    indices, stocks, errs = fetch_us(watch.get("us", []))
+    if indices:
+        data["us"]["indices"] = indices
+        data["us"]["date"] = max(q["date"] for q in indices)
+    if stocks:
+        data["us"]["stocks"] = stocks
+    errors += errs
+
+    data["errors"] = errors
+    data["updated"] = datetime.now(TPE).isoformat(timespec="seconds")
+
+    with open(DATA_FILE, "w", encoding="utf-8") as f:
+        f.write(PREFIX + json.dumps(data, ensure_ascii=False, indent=2) + ";\n")
+    print("完成。錯誤:", errors or "無")
+    # 全部失敗才讓排程標示為失敗,方便你收到通知
+    if not data["tw"].get("index") and not data["us"].get("indices"):
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

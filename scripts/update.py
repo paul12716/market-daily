@@ -372,6 +372,19 @@ def main():
             funds, ferrs = fetch_tw_fundamentals(rcodes)
             for c, v in funds.items():
                 res.setdefault(c, {}).update(v)
+            # 上櫃股票不在證交所資料內,改用 Yahoo 補收盤價
+            for c in rcodes:
+                if c in res and res[c].get("close") is not None:
+                    continue
+                for suffix in (".TWO", ".TW"):
+                    try:
+                        q = yahoo_quote(c + suffix)
+                        res.setdefault(c, {}).update({k: q[k] for k in ("close", "change", "pct")})
+                        break
+                    except Exception as e:  # noqa: BLE001
+                        last = e
+                else:
+                    errors.append(f"研究標的 {c} 股價: {last}")
             data["tw"]["research"] = res
             errors += ferrs
         except Exception as e:  # noqa: BLE001

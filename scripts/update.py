@@ -279,6 +279,81 @@ def fetch_screen(codes):
     return res, errs
 
 
+# ---------- 加權指數近兩年歷史(K 線與成交值) ----------
+def yahoo_ohlc(sym="^TWII", rng="2y"):
+    """Yahoo 日 K(開高低收,非官方)。"""
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(sym)}?range={rng}&interval=1d"
+    res = json.loads(http_get(url))["chart"]["result"][0]
+    q = res["indicators"]["quote"][0]
+    off = res["meta"].get("gmtoffset", 0)
+    out = []
+    for t, o, h, l, c in zip(res["timestamp"], q["open"], q["high"], q["low"], q["close"]):
+        if None in (o, h, l, c):
+            continue
+        d = datetime.fromtimestamp(t + off, timezone.utc).strftime("%Y-%m-%d")
+        out.append([d, round(o, 2), round(h, 2), round(l, 2), round(c, 2)])
+    if len(out) < 20:
+        raise RuntimeError("Yahoo 加權指數資料不足")
+    return out
+
+
+def month_firsts(n, today=None):
+    today = today or datetime.now(TPE).date()
+    cur = today.replace(day=1)
+    out = []
+    for _ in range(n):
+        out.append(cur)
+        cur = (cur - timedelta(days=1)).replace(day=1)
+    return list(reversed(out))
+
+
+def parse_fmtqik_month(rows):
+    """FMTQIK 一個月的資料 -> {日期: (成交金額, 收盤指數)}"""
+    out = {}
+    for r in rows:
+        try:
+            out[roc_to_iso(r[0])] = (num(r[2]), num(r[4]))
+        except Exception:  # noqa: BLE001
+            continue
+    return out
+
+
+def fetch_history(old, months=25):
+    """成交值、收盤來自證交所 FMTQIK(每月一次請求,只補缺的月份);K 線來自 Yahoo。"""
+    errs = []
+    turn = {d: v for d, v in (old or {}).get("turnover", [])}
+    close = {d: v for d, v in (old or {}).get("close", [])}
+    firsts = month_firsts(months)
+    recent = {f.strftime("%Y-%m") for f in firsts[-2:]}
+    for f in firsts:
+        key = f.strftime("%Y-%m")
+        have = sum(1 for d in turn if d.startswith(key))
+        if key not in recent and have >= 10:
+            continue
+        rows = fmtqik_rows(f)
+        if not rows:
+            errs.append(f"成交值 {key} 無資料")
+            continue
+        for d, (v, c) in parse_fmtqik_month(rows).items():
+            if v is not None:
+                turn[d] = v
+            if c is not None:
+                close[d] = c
+        time.sleep(1.2)  # 避免被證交所限流
+    ohlc = (old or {}).get("ohlc", [])
+    try:
+        ohlc = yahoo_ohlc()
+    except Exception as e:  # noqa: BLE001
+        errs.append(f"K 線(Yahoo): {e}")
+    cutoff = firsts[0].isoformat()
+    hist = {
+        "ohlc": [r for r in ohlc if r[0] >= cutoff],
+        "turnover": sorted([d, v] for d, v in turn.items() if d >= cutoff),
+        "close": sorted([d, v] for d, v in close.items() if d >= cutoff),
+    }
+    return hist, errs
+
+
 # ---------- 美股 ----------
 def yahoo_quote(sym):
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(sym)}?range=10d&interval=1d"
@@ -389,6 +464,13 @@ def main():
             errors += ferrs
         except Exception as e:  # noqa: BLE001
             errors.append(f"科技研究標的: {e}")
+
+    print("加權指數歷史…")
+    try:
+        data["history"], herrs = fetch_history(data.get("history"))
+        errors += herrs
+    except Exception as e:  # noqa: BLE001
+        errors.append(f"加權指數歷史: {e}")
 
     scodes = watch.get("screen", [])
     if scodes:

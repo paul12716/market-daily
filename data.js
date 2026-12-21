@@ -1,5 +1,5 @@
 window.MARKET_DATA = {
-  "updated": "2026-12-21T20:47:56+08:00",
+  "updated": "2026-12-21T20:52:58+08:00",
   "seed": false,
   "tw": {
     "index": {

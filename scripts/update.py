@@ -382,13 +382,22 @@ def yahoo_ohlc(sym="^TWII", rng="2y"):
     off = res["meta"].get("gmtoffset", 0)
     out = []
     for t, o, h, l, c in zip(res["timestamp"], q["open"], q["high"], q["low"], q["close"]):
-        if None in (o, h, l, c):
+        if c is None:
             continue
+        o, h, l = (c if o is None else o), (c if h is None else h), (c if l is None else l)
         d = datetime.fromtimestamp(t + off, timezone.utc).strftime("%Y-%m-%d")
         out.append([d, round(o, 2), round(h, 2), round(l, 2), round(c, 2)])
     if len(out) < 20:
         raise RuntimeError("Yahoo 加權指數資料不足")
     return out
+
+
+def merge_rows(old, new, keep=600):
+    """依日期合併日 K:新資料蓋掉同日舊資料,但絕不丟掉舊資料裡較新的日期。"""
+    m = {r[0]: r for r in (old or [])}
+    for r in new or []:
+        m[r[0]] = r
+    return [m[d] for d in sorted(m)][-keep:]
 
 
 def yahoo_ohlcv(sym, rng="2y"):
@@ -399,8 +408,9 @@ def yahoo_ohlcv(sym, rng="2y"):
     off = res["meta"].get("gmtoffset", 0)
     out = []
     for t, o, h, l, c, v in zip(res["timestamp"], q["open"], q["high"], q["low"], q["close"], q["volume"]):
-        if None in (o, h, l, c):
+        if c is None:
             continue
+        o, h, l = (c if o is None else o), (c if h is None else h), (c if l is None else l)
         d = datetime.fromtimestamp(t + off, timezone.utc).strftime("%Y-%m-%d")
         out.append([d, round(o, 2), round(h, 2), round(l, 2), round(c, 2), int(v or 0)])
     if len(out) < 20:
@@ -416,7 +426,7 @@ def fetch_kline(codes, old):
         last = None
         for suffix in (".TW", ".TWO"):
             try:
-                res[c] = yahoo_ohlcv(c + suffix)
+                res[c] = merge_rows(res.get(c), yahoo_ohlcv(c + suffix))
                 last = None
                 break
             except Exception as e:  # noqa: BLE001
@@ -594,7 +604,7 @@ def fetch_history(old, months=25):
         time.sleep(1.2)  # 避免被證交所限流
     ohlc = (old or {}).get("ohlc", [])
     try:
-        ohlc = yahoo_ohlc()
+        ohlc = merge_rows(ohlc, yahoo_ohlc())
     except Exception as e:  # noqa: BLE001
         errs.append(f"K 線(Yahoo): {e}")
     cutoff = firsts[0].isoformat()
@@ -725,7 +735,7 @@ def main():
     except Exception as e:  # noqa: BLE001
         errors.append(f"加權指數歷史: {e}")
 
-    kcodes = sorted(set(watch.get("research", [])) | set(watch.get("screen", [])))
+    kcodes = sorted(set(watch.get("research", [])) | set(watch.get("screen", [])) | set(watch.get("tw", [])))
     if kcodes:
         print("個股 K 線…")
         try:
@@ -734,23 +744,22 @@ def main():
         except Exception as e:  # noqa: BLE001
             errors.append(f"個股K線: {e}")
 
-    # 證交所個股資料常比大盤晚更新:K 線(Yahoo)最後一根較新時,以 K 線為準
+    # 證交所個股資料常比大盤晚更新:K 線(Yahoo)有較新的一根時,以 K 線為準
     idx_date = (data["tw"].get("index") or {}).get("date")
     kl = data.get("kline") or {}
+    sd = STOCK_DATE[0] or data["tw"].get("stocks_date")
+    ldates = sorted({r[-1][0] for r in kl.values() if r})
+    if idx_date and ldates and ldates[-1] < idx_date:
+        errors.append(f"個股 K 線最新只到 {ldates[-1]},大盤已到 {idx_date}(Yahoo 尚未提供,下次更新會補上)")
     for c, rows in kl.items():
         q = kline_quote(rows)
-        if q and rows[-1][0] == idx_date:
+        if not q:
+            continue
+        if sd is None or rows[-1][0] > sd or rows[-1][0] == idx_date:
             data["tw"].setdefault("research", {}).setdefault(c, {}).update(q)
-    if idx_date and STOCK_DATE[0] and STOCK_DATE[0] < idx_date:
-        print("證交所個股資料較舊,自選個股改用 Yahoo")
-        for it in data["tw"].get("stocks", []):
-            for suffix in (".TW", ".TWO"):
-                try:
-                    q = yahoo_quote(it["code"] + suffix)
-                    it.update({k: q[k] for k in ("close", "change", "pct")})
-                    break
-                except Exception:  # noqa: BLE001
-                    pass
+            for it in data["tw"].get("stocks", []):
+                if it.get("code") == c:
+                    it.update(q)
 
     print("候選觀察名單…")
     try:

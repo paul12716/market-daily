@@ -212,6 +212,71 @@ def fetch_tw_fundamentals(codes):
                 res[c].update(v)
         except Exception as e:  # noqa: BLE001
             errs.append(f"{name}: {e}")
+    # 證交所沒有的(上櫃股票)改用櫃買中心 OpenAPI 補
+    miss_rev = [c for c in codes if "revenue_month" not in res[c]]
+    miss_eps = [c for c in codes if "eps" not in res[c]]
+    if miss_rev or miss_eps:
+        t, terrs = fetch_tpex_fundamentals(miss_rev, miss_eps)
+        for c, v in t.items():
+            res[c].update(v)
+        errs += terrs
+    return res, errs
+
+
+TPEX_BASE = "https://www.tpex.org.tw/openapi/v1/"
+# 櫃買中心端點名稱依序嘗試(第一個有資料者為準)
+TPEX_REV = ("mopsfin_t187ap05_O", "mopsfin_187ap05_O")
+TPEX_EPS = ("mopsfin_t187ap06_O", "mopsfin_t187ap14_O", "mopsfin_187ap14_O")
+
+
+def _tpex_rows(names):
+    last = None
+    for n in names:
+        try:
+            raw = json.loads(http_get(TPEX_BASE + n))
+            if isinstance(raw, list) and raw:
+                return raw, n, None
+        except Exception as e:  # noqa: BLE001
+            last = f"{n}: {e}"
+    return None, None, last or "no data"
+
+
+def _norm_code(rows):
+    """櫃買資料的代號欄位名稱不固定,統一成『公司代號』。"""
+    out = []
+    for r in rows:
+        k = r.get("公司代號") or r.get("SecuritiesCompanyCode") or r.get("Code")
+        if k is None:
+            kk = find_key(r, "代號") or find_key(r, "Code")
+            k = r.get(kk) if kk else None
+        r2 = dict(r)
+        r2["公司代號"] = str(k).strip() if k is not None else None
+        out.append(r2)
+    return out
+
+
+def fetch_tpex_fundamentals(rev_codes, eps_codes):
+    res, errs = {}, []
+    if rev_codes:
+        raw, name, err = _tpex_rows(TPEX_REV)
+        if raw is None:
+            errs.append(f"TPEx 月營收: {err}")
+        else:
+            got = parse_revenue(_norm_code(raw), set(rev_codes))
+            for c, v in got.items():
+                res.setdefault(c, {}).update(v)
+            if not got:
+                errs.append(f"TPEx {name}: 找不到 {rev_codes}")
+    if eps_codes:
+        raw, name, err = _tpex_rows(TPEX_EPS)
+        if raw is None:
+            errs.append(f"TPEx EPS: {err}")
+        else:
+            got = parse_eps(_norm_code(raw), set(eps_codes))
+            for c, v in got.items():
+                res.setdefault(c, {}).update(v)
+            if not got:
+                errs.append(f"TPEx {name}: 找不到 {eps_codes}")
     return res, errs
 
 

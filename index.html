@@ -335,7 +335,7 @@ function render(){
   }else h+='<div class="empty">尚無台股資料。</div>';
   h+='<h2>加權指數走勢</h2><div id="kc"></div>';
   h+='<h2>自選個股</h2>'+stockTable(tw.stocks,false);
-  h+='<h2>成交值前 5 名</h2>'+stockTable(tw.top,false);
+  h+='<h2>成交值前 5 名</h2>'+(tw.stocks_date&&ix&&tw.stocks_date<ix.date?'<div class="gdesc">證交所個股資料目前只更新到 '+esc(tw.stocks_date)+',下一次自動更新會補上。</div>':'')+stockTable(tw.top,false);
   document.getElementById("tw").innerHTML=h;
   renderKC();
 

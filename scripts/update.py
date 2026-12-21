@@ -148,9 +148,29 @@ def parse_tw_stocks(raw, codes):
     return strip(watch), strip(top)
 
 
+STOCK_DATE = [None]  # 證交所個股資料的實際日期(個股資料常比大盤晚更新)
+
+
+def roc_date(s):
+    s = str(s or "").strip()
+    if len(s) == 7 and s.isdigit():
+        return f"{int(s[:3]) + 1911}-{s[3:5]}-{s[5:]}"
+    return None
+
+
 def fetch_tw_stocks(codes):
     raw = json.loads(http_get("https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL"))
+    if raw:
+        STOCK_DATE[0] = roc_date(raw[0].get("Date")) or STOCK_DATE[0]
     return parse_tw_stocks(raw, codes)
+
+
+def kline_quote(rows):
+    """由日 K 最後兩根算收盤、漲跌、漲跌幅。"""
+    if not rows or len(rows) < 2:
+        return None
+    (_, _, _, _, c1, *_), (_, _, _, _, c0, *_) = rows[-2], rows[-1]
+    return {"close": c0, "change": round(c0 - c1, 2), "pct": round((c0 - c1) / c1 * 100, 2)}
 
 
 def find_key(row, *subs):
@@ -545,6 +565,7 @@ def main():
     try:
         watchlist, top = fetch_tw_stocks(watch.get("tw", []))
         data["tw"]["stocks"], data["tw"]["top"] = watchlist, top
+        data["tw"]["stocks_date"] = STOCK_DATE[0]
     except Exception as e:  # noqa: BLE001
         errors.append(f"台股個股: {e}")
 
@@ -590,6 +611,24 @@ def main():
             errors += kerrs
         except Exception as e:  # noqa: BLE001
             errors.append(f"個股K線: {e}")
+
+    # 證交所個股資料常比大盤晚更新:K 線(Yahoo)最後一根較新時,以 K 線為準
+    idx_date = (data["tw"].get("index") or {}).get("date")
+    kl = data.get("kline") or {}
+    for c, rows in kl.items():
+        q = kline_quote(rows)
+        if q and rows[-1][0] == idx_date:
+            data["tw"].setdefault("research", {}).setdefault(c, {}).update(q)
+    if idx_date and STOCK_DATE[0] and STOCK_DATE[0] < idx_date:
+        print("證交所個股資料較舊,自選個股改用 Yahoo")
+        for it in data["tw"].get("stocks", []):
+            for suffix in (".TW", ".TWO"):
+                try:
+                    q = yahoo_quote(it["code"] + suffix)
+                    it.update({k: q[k] for k in ("close", "change", "pct")})
+                    break
+                except Exception:  # noqa: BLE001
+                    pass
 
     scodes = watch.get("screen", [])
     if scodes:

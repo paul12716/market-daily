@@ -1,5 +1,5 @@
 window.MARKET_DATA = {
-  "updated": "2026-12-21T21:08:26+08:00",
+  "updated": "2026-12-21T21:12:47+08:00",
   "seed": false,
   "tw": {
     "index": {
@@ -285,36 +285,71 @@ window.MARKET_DATA = {
         "eps_period": "2026Q3"
       },
       "8234": {
+        "revenue_month": "2026/11",
+        "revenue": 741732.0,
+        "revenue_yoy": 95.46679948454016,
+        "eps": 0.58,
+        "eps_period": null,
         "close": 82.8,
         "change": 4.4,
         "pct": 5.61
       },
       "4979": {
+        "revenue_month": "2026/11",
+        "revenue": 572048.0,
+        "revenue_yoy": 37.88475537151039,
+        "eps": 5.19,
+        "eps_period": null,
         "close": 297.0,
         "change": 27.0,
         "pct": 10.0
       },
       "3081": {
+        "revenue_month": "2026/11",
+        "revenue": 635968.0,
+        "revenue_yoy": 202.4386532242724,
+        "eps": 13.88,
+        "eps_period": null,
         "close": 1580.0,
         "change": 85.0,
         "pct": 5.69
       },
       "6690": {
+        "revenue_month": "2026/11",
+        "revenue": 292355.0,
+        "revenue_yoy": 25.792238749456782,
+        "eps": 8.14,
+        "eps_period": null,
         "close": 366.0,
         "change": 33.0,
         "pct": 9.91
       },
       "6590": {
+        "revenue_month": "2026/11",
+        "revenue": 67683.0,
+        "revenue_yoy": 14.078880836002023,
+        "eps": 3.39,
+        "eps_period": null,
         "close": 224.0,
         "change": 20.0,
         "pct": 9.8
       },
       "8272": {
+        "revenue_month": "2026/11",
+        "revenue": 48710.0,
+        "revenue_yoy": -3.2168332372985753,
+        "eps": 2.36,
+        "eps_period": null,
         "close": 182.5,
         "change": 16.5,
         "pct": 9.94
       },
       "3491": {
+        "revenue_month": "2026/11",
+        "revenue": 347436.0,
+        "revenue_yoy": 21.822733679759324,
+        "eps": 11.86,
+        "eps_period": null,
         "close": 1600.0,
         "change": -40.0,
         "pct": -2.44

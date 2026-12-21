@@ -57,7 +57,10 @@ details.stock summary::-webkit-details-marker{display:none}
 .rng button{padding:5px 12px;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:8px;font:inherit;font-size:13px;cursor:pointer}
 .rng button.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .chartbox{position:relative;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px}
-.chartbox canvas{display:block;width:100%;touch-action:pan-y}
+.chartbox canvas{display:block;width:100%;touch-action:pan-y;user-select:none}
+.zbar{display:flex;align-items:center;gap:6px;margin-top:6px}
+.zbar button{width:34px;height:30px;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:8px;font:inherit;font-size:16px;cursor:pointer}
+.zbar span{font-size:12px;color:var(--sub,#888);margin-left:6px}
 .tip{font-size:13px;color:var(--sub);min-height:40px;font-variant-numeric:tabular-nums;margin-bottom:6px}
 .tip b{color:var(--text)}
 .legend{font-size:12px;color:var(--sub);margin-top:6px}
@@ -172,7 +175,7 @@ function renderScreen(){
   document.getElementById("scDrop").addEventListener("change",function(e){SC_CFG.minDrop=Number(e.target.value)||SC_CFG.minDrop;renderScreen()});
 }
 
-var KC={days:250,hover:null,rows:[]};
+var KC={days:250,off:0,hover:null,rows:[]};
 function kcRows(){
   var H=D.history||{}, ohlc=H.ohlc||[], tmap={}, cmap={};
   (H.turnover||[]).forEach(function(a){tmap[a[0]]=a[1]});
@@ -188,9 +191,10 @@ function kcRows(){
 function ma(rows,n){return rows.map(function(_,i){if(i<n-1)return null;var s=0;for(var k=i-n+1;k<=i;k++)s+=rows[k].c;return s/n})}
 function drawK(){
   var cv=document.getElementById("kcv"); if(!cv)return;
-  var all=KC.rows, from=Math.max(0,all.length-KC.days), rows=all.slice(from);
+  var all=KC.rows; KC.off=Math.max(0,Math.min(KC.off,all.length-Math.min(KC.days,all.length)));
+  var to=all.length-KC.off, from=Math.max(0,to-KC.days), rows=all.slice(from,to);
   var MAS=[{n:5,col:"#9b51e0",name:"5日(週線)"},{n:20,col:"#f79009",name:"20日(月線)"},{n:60,col:"#2f5bea",name:"60日(季線)"}];
-  MAS.forEach(function(m){m.full=ma(all,m.n);m.arr=m.full.slice(from)});
+  MAS.forEach(function(m){m.full=ma(all,m.n);m.arr=m.full.slice(from,to)});
   var dpr=window.devicePixelRatio||1, W=cv.clientWidth, Ht=cv.clientHeight;
   cv.width=W*dpr; cv.height=Ht*dpr;
   var g=cv.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,Ht);
@@ -255,13 +259,13 @@ function renderKC(){
   if(!KC.rows.length){el.innerHTML='<div class="empty">尚無歷史資料。等 GitHub 自動更新跑完一次(約 1~2 分鐘)後重新整理。</div>';return}
   var rg=[["1 個月",22],["3 個月",66],["6 個月",125],["1 年",250],["2 年",520]];
   el.innerHTML='<div class="name">加權指數日 K(近兩年)與成交值。紅漲綠跌;疊 5 日(週線)、20 日(月線)、60 日(季線)三條均線;可用 ＋／－ 或上方區間按鈕縮放。</div>'
-    +'<div class="rng">'+rg.map(function(a){return '<button data-n="'+a[1]+'"'+(a[1]===KC.days?' class="on"':'')+'>'+a[0]+'</button>'}).join('')+'<button id="kcin" title="放大">＋</button><button id="kcout" title="縮小">－</button></div>'
+    +'<div class="rng">'+rg.map(function(a){return '<button data-n="'+a[1]+'"'+(a[1]===KC.days?' class="on"':'')+'>'+a[0]+'</button>'}).join('')+'</div>'
     +'<div class="legend" id="kcleg" style="margin:0 0 6px"></div>'
-    +'<div class="tip" id="kctip"></div><div class="chartbox"><canvas id="kcv" style="height:430px"></canvas></div>'
+    +'<div class="tip" id="kctip"></div><div class="chartbox"><canvas id="kcv" style="height:430px"></canvas><div class="zbar"><button id="kcout" title="縮小">－</button><button id="kcin" title="放大">＋</button><span>左右拖拉可移動;＋／－縮放</span></div></div>'
     +'<div class="legend">K 線來自 Yahoo Finance(非官方);成交值來自證交所 FMTQIK。滑動或點選圖上位置看當日數字。</div>';
   function setOn(){el.querySelectorAll(".rng button[data-n]").forEach(function(x){x.classList.toggle("on",Number(x.dataset.n)===KC.days)})}
   el.querySelectorAll(".rng button[data-n]").forEach(function(b){b.addEventListener("click",function(){
-    KC.days=Math.min(Number(b.dataset.n),KC.rows.length); KC.hover=null; setOn(); drawK();
+    KC.days=Math.min(Number(b.dataset.n),KC.rows.length); KC.off=0; KC.hover=null; setOn(); drawK();
   })});
   function zoom(f){KC.days=Math.max(20,Math.min(KC.rows.length,Math.round(KC.days*f)));KC.hover=null;setOn();drawK()}
   document.getElementById("kcin").addEventListener("click",function(){zoom(0.7)});
@@ -272,8 +276,21 @@ function renderKC(){
     var cx=(ev.touches?ev.touches[0].clientX:ev.clientX)-rect.left;
     var i=Math.floor((cx-v.padL)/v.cw); KC.hover=Math.max(0,Math.min(v.rows.length-1,i)); drawK();
   }
-  cv.addEventListener("mousemove",pick); cv.addEventListener("touchstart",pick); cv.addEventListener("touchmove",pick);
-  cv.addEventListener("mouseleave",function(){KC.hover=null;drawK()});
+  var D=null;
+  function startDrag(x){D={x:x,off:KC.off,moved:false}}
+  function moveDrag(x){
+    if(!D||!KC.view)return false;
+    var dx=x-D.x; if(Math.abs(dx)>4)D.moved=true; if(!D.moved)return false;
+    KC.off=Math.max(0,D.off+Math.round(dx/KC.view.cw)); KC.hover=null; drawK(); return true;
+  }
+  cv.addEventListener("mousedown",function(e){startDrag(e.clientX);cv.style.cursor="grabbing"});
+  window.addEventListener("mouseup",function(){D=null;cv.style.cursor="grab"});
+  cv.addEventListener("mousemove",function(e){if(D){moveDrag(e.clientX)}else pick(e)});
+  cv.addEventListener("mouseleave",function(){if(!D){KC.hover=null;drawK()}});
+  cv.addEventListener("touchstart",function(e){startDrag(e.touches[0].clientX);pick(e)},{passive:true});
+  cv.addEventListener("touchmove",function(e){if(!moveDrag(e.touches[0].clientX))pick(e)},{passive:true});
+  cv.addEventListener("touchend",function(){D=null});
+  cv.style.cursor="grab";
   drawK();
 }
 window.addEventListener("resize",function(){if(document.getElementById("tw").classList.contains("on"))drawK()});

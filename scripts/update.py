@@ -398,6 +398,7 @@ def main():
 
     data["errors"] = errors
     data["updated"] = datetime.now(TPE).isoformat(timespec="seconds")
+    data["seed"] = False
 
     with open(DATA_FILE, "w", encoding="utf-8") as f:
         f.write(PREFIX + json.dumps(data, ensure_ascii=False, indent=2) + ";\n")

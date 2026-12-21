@@ -427,6 +427,128 @@ def fetch_kline(codes, old):
     return res, errs
 
 
+# ---------- 候選觀察名單(自動篩選) ----------
+TECH_IND = {"24": "半導體", "25": "電腦週邊", "26": "光電", "27": "通信網路",
+            "28": "電子零組件", "29": "電子通路", "30": "資訊服務", "31": "其他電子"}
+
+
+def tech_industry(r):
+    """回傳科技類產業名稱;不是科技業回傳 None。"""
+    k = find_key(r, "產業別") or find_key(r, "Industry")
+    v = str(r.get(k) or "").strip() if k else ""
+    if v in TECH_IND:
+        return TECH_IND[v]
+    for name in TECH_IND.values():
+        if name in v:
+            return name
+    if v in ("光電業", "半導體業"):
+        return v[:-1]
+    return None
+
+
+def cand_rows(raw, mkt):
+    out = []
+    for r in _norm_code(raw):
+        code = r.get("公司代號")
+        if not code or not (len(code) == 4 and code.isdigit()):
+            continue
+        ind = tech_industry(r)
+        if not ind:
+            continue
+        km, ky = find_key(r, "當月營收"), find_key(r, "去年同月增減")
+        kc, kcy = find_key(r, "累計", "當月累計營收"), find_key(r, "累計", "前期比較增減")
+        kn = find_key(r, "公司名稱") or find_key(r, "公司簡稱")
+        out.append({
+            "code": code, "name": (r.get(kn) or "").strip() if kn else code, "ind": ind, "mkt": mkt,
+            "rev": num(r.get(km)) if km else None, "rev_yoy": num(r.get(ky)) if ky else None,
+            "cum_yoy": num(r.get(kcy)) if kcy else None, "month": roc_ym(r.get("資料年月")),
+        })
+    return out
+
+
+def kline_stats(rows):
+    """由日 K 算:收盤、單日漲跌、20 日漲幅、距 60 日高點、20 日均成交值(億元)。"""
+    if len(rows) < 25:
+        return None
+    c = [r[4] for r in rows]
+    last = rows[-60:]
+    hi60 = max(r[2] for r in last)
+    v20 = sum(r[4] * r[5] for r in rows[-20:]) / 20 / 1e8
+    return {
+        "close": c[-1], "pct": round((c[-1] / c[-2] - 1) * 100, 2),
+        "ret20": round((c[-1] / c[-21] - 1) * 100, 1), "off_hi": round((c[-1] / hi60 - 1) * 100, 1),
+        "val20": round(v20, 2), "date": rows[-1][0],
+    }
+
+
+def fetch_candidates(exclude, top_n=60, min_rev=100000, min_val=0.8):
+    """用官方月營收資料找出科技股中營收成長快、但不在研究清單內的公司。"""
+    errs = []
+    rows = []
+    try:
+        rows += cand_rows(json.loads(http_get("https://openapi.twse.com.tw/v1/opendata/t187ap05_L")), "市")
+    except Exception as e:  # noqa: BLE001
+        errs.append(f"候選名單(上市月營收): {e}")
+    raw, name, err = _tpex_rows(TPEX_REV)
+    if raw is None:
+        errs.append(f"候選名單(上櫃月營收): {err}")
+    else:
+        rows += cand_rows(raw, "櫃")
+    if not rows:
+        errs.append("候選名單: 沒有取得任何科技業月營收資料(產業別欄位或端點可能有變)")
+        return None, {}, errs
+    pool = [r for r in rows if r["code"] not in exclude and r["rev_yoy"] is not None
+            and r["cum_yoy"] is not None and r["rev"] and r["rev"] >= min_rev
+            and r["rev_yoy"] >= 30 and r["cum_yoy"] >= 15]
+    for r in pool:
+        r["score"] = round(0.5 * min(r["rev_yoy"], 300) + 0.5 * min(r["cum_yoy"], 200), 1)
+    pool.sort(key=lambda r: r["score"], reverse=True)
+    short = pool[:top_n]
+    kl = {}
+    got = []
+    for r in short:
+        order = (".TWO", ".TW") if r["mkt"] == "櫃" else (".TW", ".TWO")
+        for suf in order:
+            try:
+                rows_k = yahoo_ohlcv(r["code"] + suf, "1y")
+                st = kline_stats(rows_k)
+                if st:
+                    r.update(st)
+                    kl[r["code"]] = rows_k[-250:]
+                    got.append(r)
+                break
+            except Exception:  # noqa: BLE001
+                continue
+        time.sleep(0.25)
+    got = [r for r in got if r["val20"] >= min_val]
+    try:
+        funds, ferrs = fetch_tw_fundamentals([r["code"] for r in got])
+    except Exception as e:  # noqa: BLE001
+        funds, ferrs = {}, [str(e)]
+    for r in got:
+        f = funds.get(r["code"], {})
+        eps, per = f.get("eps"), f.get("eps_period") or ""
+        r["eps"], r["eps_period"] = eps, per
+        q = int(per[-1]) if per[-5:-1] == "Q" or per[-2:-1] == "Q" else None
+        if eps and eps > 0 and q:
+            r["pe"] = round(r["close"] / (eps * 4 / q), 1)
+        else:
+            r["pe"] = None
+    growth = sorted(got, key=lambda r: r["score"], reverse=True)[:15]
+    early = [r for r in sorted(got, key=lambda r: r["score"], reverse=True)
+             if r["ret20"] <= 15 and r["off_hi"] >= -25][:10]
+    keep = {r["code"] for r in growth} | {r["code"] for r in early}
+    res = {
+        "asof": datetime.now(TPE).strftime("%Y-%m-%d"), "pool": len(pool),
+        "criteria": "科技類股(半導體、電腦週邊、光電、通信網路、電子零組件、電子通路、資訊服務、其他電子);"
+                    "最新月營收年增 ≥30%、累計營收年增 ≥15%、月營收 ≥1 億元、20 日均成交值 ≥0.8 億元;"
+                    "排除已在科技研究與估值篩選內的股票。",
+        "growth": [{k: v for k, v in r.items() if k not in ("score",)} for r in growth],
+        "early": [{k: v for k, v in r.items() if k not in ("score",)} for r in early],
+    }
+    return res, {c: kl[c] for c in keep if c in kl}, errs + ferrs
+
+
 def month_firsts(n, today=None):
     today = today or datetime.now(TPE).date()
     cur = today.replace(day=1)
@@ -629,6 +751,16 @@ def main():
                     break
                 except Exception:  # noqa: BLE001
                     pass
+
+    print("候選觀察名單…")
+    try:
+        excl = set(watch.get("research", [])) | set(watch.get("screen", [])) | set(watch.get("tw", []))
+        cres, ckl, cerrs = fetch_candidates(excl)
+        errors += cerrs
+        if cres:
+            data["candidates"], data["cand_kline"] = cres, ckl
+    except Exception as e:  # noqa: BLE001
+        errors.append(f"候選名單: {e}")
 
     scodes = watch.get("screen", [])
     if scodes:

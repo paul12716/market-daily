@@ -75,11 +75,13 @@ details.stock summary::-webkit-details-marker{display:none}
   <button class="on" data-t="tw">台股</button>
   <button data-t="us">美股</button>
   <button data-t="rs">科技研究</button>
+  <button data-t="cd">候選名單</button>
   <button data-t="sc">預收款×估值</button>
 </div>
 <div id="tw" class="panel on"></div>
 <div id="us" class="panel"></div>
 <div id="rs" class="panel"></div>
+<div id="cd" class="panel"></div>
 <div id="sc" class="panel"></div>
 <div id="warn"></div>
 <p class="note">台股資料來自證交所(TWSE)官方開放資料;美股來自 Yahoo Finance / Stooq 免費資料,屬收盤後或延遲資料。紅漲綠跌。僅供參考,不構成投資建議。</p>
@@ -299,27 +301,54 @@ function renderKC(){
     note:'K 線來自 Yahoo Finance(非官方);成交值來自證交所 FMTQIK。滑動或點選圖上位置看當日數字。'});
 }
 /* 科技研究個股 K 線:展開卡片時才畫(收合時畫布寬度為 0) */
-function stockRows(code){
-  var a=(D.kline||{})[code]; if(!a||!a.length)return null;
+function rowsFrom(store,code){
+  var a=(D[store]||{})[code]; if(!a||!a.length)return null;
   return a.map(function(r){return {d:r[0],o:r[1],h:r[2],l:r[3],c:r[4],t:r[5]}});
 }
-function initStockCharts(){
-  document.querySelectorAll("#rs details.stock").forEach(function(d){
+function initSlots(root,store){
+  document.querySelectorAll(root+" details.stock").forEach(function(d){
     d.addEventListener("toggle",function(){
       if(!d.open)return;
       var slot=d.querySelector(".kslot"); if(!slot)return;
       if(slot._k){slot._k.draw();return}
-      var rows=stockRows(slot.dataset.code);
+      var rows=rowsFrom(store,slot.dataset.code);
       if(!rows){slot.innerHTML='<div class="empty">K 線資料尚未更新(等下一次自動更新)。</div>';return}
       slot._k=KChart(slot,rows,{days:125,h:340,vdiv:1000,vlabel:"成交量(張)",vtip:"成交量",vunit:"張",
-        title:'日 K 與成交量(近兩年),疊 5/20/60 日均線'});
+        title:'日 K 與成交量,疊 5/20/60 日均線'});
     });
   });
+}
+function initStockCharts(){initSlots("#rs","kline")}
+function candCard(r){
+  var chg=r.pct;
+  var price='<div class="sright">'+fmt(r.close,2)+'<small class="'+cls(chg)+'">'+sgn(chg,2)+'%</small></div>';
+  var parts=[
+    '最新月營收('+esc(r.month||"")+')年增 <span class="'+cls(r.rev_yoy)+'">'+sgn(r.rev_yoy,1)+'%</span>',
+    '累計營收年增 <span class="'+cls(r.cum_yoy)+'">'+sgn(r.cum_yoy,1)+'%</span>',
+    '近 20 日 <span class="'+cls(r.ret20)+'">'+sgn(r.ret20,1)+'%</span>',
+    '距 60 日高點 '+sgn(r.off_hi,1)+'%',
+    '20 日均成交值 '+fmt(r.val20,1)+' 億',
+    r.eps!=null?('累計 EPS(至'+esc(r.eps_period||"")+'):'+fmt(r.eps,2)+' 元'):'',
+    r.pe!=null?('粗估本益比(累計 EPS 年化)'+fmt(r.pe,1)+' 倍'):''
+  ].filter(Boolean);
+  return '<details class="stock"><summary><div><span class="scode">'+esc(r.code)+'</span><span class="sname">'+esc(r.name)+'</span><span class="tag">'+esc(r.ind)+(r.mkt==="櫃"?' · 上櫃':' · 上市')+'</span></div>'+price+'</summary><div class="sbody">'
+    +'<div class="live">'+parts.map(function(p){return '<span>'+p+'</span>'}).join('')+'</div>'
+    +'<div class="kslot" data-code="'+esc(r.code)+'"></div></div></details>';
+}
+function renderCand(){
+  var C=D.candidates, el=document.getElementById("cd");
+  if(!C||!C.growth){el.innerHTML='<div class="empty">候選名單還沒有資料。等 GitHub 自動更新跑完一次後重新整理。</div>';return}
+  var h='<div class="gdesc">依官方月營收自動篩出的科技股,<b>還沒做基本面研究</b>,只是幫你找「可能漏掉的」。資料日 '+esc(C.asof||"")+',符合營收條件共 '+esc(String(C.pool))+' 檔。<br>條件:'+esc(C.criteria||"")+'</div>';
+  h+='<h2>① 營收成長最快</h2><div class="gdesc">依月營收與累計營收年增綜合排序,前 '+C.growth.length+' 名(可能已經大漲,看「近 20 日」)。</div>'+C.growth.map(candCard).join('');
+  h+='<h2>② 成長快但還沒大漲</h2><div class="gdesc">同樣條件下,近 20 日漲幅 ≤15% 且距 60 日高點未超過 25% 的。比較不是追高的名單,但也可能是市場不看好的原因,要再研究。</div>'+(C.early.length?C.early.map(candCard).join(''):'<div class="empty">目前沒有符合的股票。</div>');
+  h+='<div class="legend">月營收來自證交所、櫃買中心開放資料;股價與 K 線來自 Yahoo Finance(非官方)。本益比是用累計 EPS 年化的粗估,不是法人預估。</div>';
+  el.innerHTML=h; initSlots("#cd","cand_kline");
 }
 window.addEventListener("resize",function(){CHARTS.forEach(function(f){f()})});
 
 function render(){
   renderResearch();
+  renderCand();
   renderScreen();
   if(D.updated){
     var t=new Date(D.updated);

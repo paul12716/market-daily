@@ -73,13 +73,11 @@ details.stock summary::-webkit-details-marker{display:none}
   <button data-t="us">美股</button>
   <button data-t="rs">科技研究</button>
   <button data-t="sc">預收款×估值</button>
-  <button data-t="kc">大盤K線</button>
 </div>
 <div id="tw" class="panel on"></div>
 <div id="us" class="panel"></div>
 <div id="rs" class="panel"></div>
 <div id="sc" class="panel"></div>
-<div id="kc" class="panel"></div>
 <div id="warn"></div>
 <p class="note">台股資料來自證交所(TWSE)官方開放資料;美股來自 Yahoo Finance / Stooq 免費資料,屬收盤後或延遲資料。紅漲綠跌。僅供參考,不構成投資建議。</p>
 </main>
@@ -271,11 +269,10 @@ function renderKC(){
   cv.addEventListener("mouseleave",function(){KC.hover=null;drawK()});
   drawK();
 }
-window.addEventListener("resize",function(){if(document.getElementById("kc").classList.contains("on"))drawK()});
+window.addEventListener("resize",function(){if(document.getElementById("tw").classList.contains("on"))drawK()});
 
 function render(){
   renderResearch();
-  renderKC();
   renderScreen();
   if(D.updated){
     var t=new Date(D.updated);
@@ -289,9 +286,11 @@ function render(){
       +indexCard({name:"加權指數",close:ix.close,change:ix.change,pct:ix.pct},true)
       +'<div class="card big"><div class="name">成交值</div><div class="val">'+(ix.turnover?fmt(ix.turnover/1e8,0)+' 億元':'—')+'</div></div></div>';
   }else h+='<div class="empty">尚無台股資料。</div>';
+  h+='<h2>加權指數走勢</h2><div id="kc"></div>';
   h+='<h2>自選個股</h2>'+stockTable(tw.stocks,false);
   h+='<h2>成交值前 5 名</h2>'+stockTable(tw.top,false);
   document.getElementById("tw").innerHTML=h;
+  renderKC();
 
   var us=D.us||{};
   h='';
@@ -309,7 +308,7 @@ render();
 document.querySelectorAll(".tabs button").forEach(function(b){b.addEventListener("click",function(){
   document.querySelectorAll(".tabs button").forEach(function(x){x.classList.toggle("on",x===b)});
   document.querySelectorAll(".panel").forEach(function(p){p.classList.toggle("on",p.id===b.dataset.t)});
-  if(b.dataset.t==="kc")drawK();
+  if(b.dataset.t==="tw")drawK();
 })});
 </script>
 </body>

@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>每日市場摘要|台股・美股</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#1a1d23;--sub:#667085;--line:#e4e7ec;--up:#d92d20;--down:#039855;--accent:#2f5bea;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#181b22;--text:#eceef2;--sub:#98a2b3;--line:#2a2f3a;--up:#f97066;--down:#32d583;--accent:#7a9bff;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 -apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+main{max-width:720px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:22px;margin:0}
+.updated{color:var(--sub);font-size:13px;margin:2px 0 16px}
+.tabs{display:flex;gap:8px;margin-bottom:14px}
+.tabs button{flex:1;padding:9px;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:10px;font:inherit;font-weight:600;cursor:pointer}
+.tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.panel{display:none}.panel.on{display:block}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.card.big{grid-column:1/-1}
+.name{color:var(--sub);font-size:13px}
+.val{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.chg{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.up{color:var(--up)}.down{color:var(--down)}
+h2{font-size:16px;margin:22px 0 8px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+td:first-child,th:first-child{text-align:left}
+th{color:var(--sub);font-weight:500;font-size:12px}
+.empty{color:var(--sub);font-size:13px;padding:8px 0}
+.warn{background:var(--card);border:1px solid var(--line);border-left:3px solid #f79009;border-radius:8px;padding:8px 12px;font-size:13px;color:var(--sub);margin-top:16px}
+.note{color:var(--sub);font-size:12px;margin-top:24px}
+.gdesc{color:var(--sub);font-size:13px;margin:-4px 0 10px}
+details.stock{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden}
+details.stock summary{list-style:none;cursor:pointer;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+details.stock summary::-webkit-details-marker{display:none}
+.sname{font-weight:700}
+.scode{color:var(--sub);font-size:13px;margin-right:6px;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;font-size:11px;padding:1px 8px;border-radius:99px;background:var(--line);color:var(--sub);margin-left:6px;font-weight:500}
+.sright{text-align:right;font-variant-numeric:tabular-nums;font-size:14px;font-weight:600;white-space:nowrap}
+.sright small{display:block;color:var(--sub);font-weight:400;font-size:12px}
+.sbody{padding:0 14px 14px;border-top:1px solid var(--line)}
+.sbody h3{font-size:13px;color:var(--accent);margin:14px 0 4px}
+.sbody ul{margin:0;padding-left:18px;font-size:14px}
+.sbody li{margin:4px 0}
+.src{font-size:12px;color:var(--sub);margin-top:12px}
+.src a{color:var(--sub)}
+.pill{display:inline-block;font-size:11px;padding:1px 8px;border-radius:99px;font-weight:600;margin-left:6px}
+.pill.ok{background:#fee4e2;color:#b42318}.pill.no{background:var(--line);color:var(--sub)}.pill.wait{background:#fef0c7;color:#93370d}
+@media (prefers-color-scheme:dark){.pill.ok{background:#55160c;color:#fda29b}.pill.wait{background:#4e2a07;color:#fec84b}}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;font-size:12px;color:var(--sub)}
+.metrics b{display:block;color:var(--text);font-size:15px;font-variant-numeric:tabular-nums}
+.cfg{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--sub);margin:8px 0 12px}
+.cfg input{width:56px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);font:inherit}
+.live{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--sub);margin-top:10px;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<main>
+<h1>每日市場摘要</h1>
+<div class="updated" id="updated"></div>
+<div class="tabs">
+  <button class="on" data-t="tw">台股</button>
+  <button data-t="us">美股</button>
+  <button data-t="rs">科技研究</button>
+  <button data-t="sc">預收款×估值</button>
+</div>
+<div id="tw" class="panel on"></div>
+<div id="us" class="panel"></div>
+<div id="rs" class="panel"></div>
+<div id="sc" class="panel"></div>
+<div id="warn"></div>
+<p class="note">台股資料來自證交所(TWSE)官方開放資料;美股來自 Yahoo Finance / Stooq 免費資料,屬收盤後或延遲資料。紅漲綠跌。僅供參考,不構成投資建議。</p>
+</main>
+<script src="data.js"></script>
+<script src="research.js"></script>
+<script src="screen.js"></script>
+<script>
+var D = window.MARKET_DATA || {};
+var R = window.RESEARCH || {groups: []};
+var S = window.SCREEN || {candidates: [], config: {}};
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function fmt(n,d){if(n==null||isNaN(n))return "—";return Number(n).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d})}
+function sgn(n,d){if(n==null||isNaN(n))return "—";return (n>0?"+":"")+fmt(n,d)}
+function cls(n){return n>0?"up":(n<0?"down":"")}
+function chgLine(c,p){return sgn(c,2)+" ("+sgn(p,2)+"%)"}
+
+function indexCard(x,big){
+  return '<div class="card'+(big?' big':'')+'"><div class="name">'+esc(x.name)+'</div><div class="val">'+fmt(x.close,2)+'</div><div class="chg '+cls(x.change)+'">'+chgLine(x.change,x.pct)+'</div></div>';
+}
+function stockTable(rows,showSym){
+  if(!rows||!rows.length)return '<div class="empty">尚無資料,等待下一次自動更新。</div>';
+  return '<div class="card"><table><tr><th>'+(showSym?'代號':'個股')+'</th><th>收盤</th><th>漲跌</th><th>幅度</th></tr>'+rows.map(function(r){
+    var label=showSym?esc(r.symbol||r.code):esc((r.code||"")+" "+(r.name||""));
+    return '<tr><td>'+label+'</td><td>'+fmt(r.close,2)+'</td><td class="'+cls(r.change)+'">'+sgn(r.change,2)+'</td><td class="'+cls(r.pct)+'">'+sgn(r.pct,2)+'%</td></tr>';
+  }).join('')+'</table></div>';
+}
+
+function bullets(a){return a&&a.length?'<ul>'+a.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>':'<div class="empty">尚無資料</div>'}
+function safeUrl(u){return /^https?:\/\//.test(u||"")?u:"#"}
+function stockCard(s,L){
+  var price=(L&&L.close!=null)?'<div class="sright">'+fmt(L.close,2)+'<small class="'+cls(L.pct)+'">'+sgn(L.change,2)+' ('+sgn(L.pct,2)+'%)</small></div>':'<div class="sright"><small>等待自動更新</small></div>';
+  var live='';
+  if(L){
+    var parts=[];
+    if(L.revenue_yoy!=null)parts.push('最新月營收('+esc(L.revenue_month||"")+')年增 <span class="'+cls(L.revenue_yoy)+'">'+sgn(L.revenue_yoy,1)+'%</span>');
+    if(L.eps!=null)parts.push('證交所最新單季 EPS('+esc(L.eps_period||"")+'):'+fmt(L.eps,2)+' 元');
+    if(parts.length)live='<div class="live">'+parts.map(function(p){return '<span>'+p+'</span>'}).join('')+'</div>';
+  }
+  var src=(s.sources||[]).map(function(x){return '<a href="'+esc(safeUrl(x.u))+'" target="_blank" rel="noopener noreferrer">'+esc(x.t)+'</a>'}).join(' · ');
+  return '<details class="stock"><summary><div><span class="scode">'+esc(s.code)+'</span><span class="sname">'+esc(s.name)+'</span><span class="tag">'+esc(s.tag||"")+'</span></div>'+price+'</summary><div class="sbody">'+live
+    +'<h3>最近財報</h3>'+bullets(s.report)+'<h3>市場預期</h3>'+bullets(s.expect)+'<h3>觀察與風險</h3>'+bullets(s.watch)
+    +(src?'<div class="src">資料來源:'+src+'</div>':'')+'</div></details>';
+}
+function renderResearch(){
+  var live=(D.tw&&D.tw.research)||{};
+  var h='<div class="name" style="margin-bottom:6px">文字分析整理日:'+esc(R.asOf||"—")+'(股價、月營收、EPS 每日自動更新)</div>';
+  if(R.note)h+='<div class="gdesc">'+esc(R.note)+'</div>';
+  (R.groups||[]).forEach(function(g){
+    h+='<h2>'+esc(g.name)+'</h2><div class="gdesc">'+esc(g.desc||"")+'</div>'+(g.stocks||[]).map(function(s){return stockCard(s,live[s.code])}).join('');
+  });
+  document.getElementById("rs").innerHTML=h;
+}
+
+
+var SC_CFG={peYear:(S.config&&S.config.peYear)||2027,maxPE:(S.config&&S.config.maxPE)||15,minDrop:(S.config&&S.config.minDrop)||20};
+function scMetrics(c,L){
+  var yr=String(SC_CFG.peYear), eps=c.eps&&c.eps[yr], used=yr;
+  if(eps==null&&c.eps){var ks=Object.keys(c.eps).sort();if(ks.length){used=ks[ks.length-1];eps=c.eps[used]}}
+  var price=L&&L.close, high=L&&L.high52;
+  var pe=(price!=null&&eps)?price/eps:null;
+  var drop=(price!=null&&high)?(high-price)/high*100:null;
+  var status="wait";
+  if(pe!=null&&drop!=null)status=(pe<=SC_CFG.maxPE&&drop>=SC_CFG.minDrop)?"ok":"no";
+  return {eps:eps,used:used,price:price,high:high,pe:pe,drop:drop,status:status,ttm:L&&L.pe,pb:L&&L.pb};
+}
+function scCard(c,L){
+  var m=scMetrics(c,L);
+  var label=m.status==="ok"?'符合':(m.status==="no"?'未達':'等待股價');
+  var src=(c.sources||[]).map(function(x){return '<a href="'+esc(safeUrl(x.u))+'" target="_blank" rel="noopener noreferrer">'+esc(x.t)+'</a>'}).join(' · ');
+  var lv=c.level==="強"?"預收款:強":(c.level==="中"?"預收款:中":"預收款:弱/未查到");
+  var met='<div class="metrics"><div>股價<b>'+(m.price!=null?fmt(m.price,2):'—')+'</b></div>'
+    +'<div>預估本益比('+esc(m.used)+')<b>'+(m.pe!=null?fmt(m.pe,1)+'x':'—')+'</b></div>'
+    +'<div>距 52 週高<b class="down">'+(m.drop!=null?'-'+fmt(m.drop,1)+'%':'—')+'</b></div>'
+    +'<div>近四季本益比<b>'+(m.ttm!=null?fmt(m.ttm,1)+'x':'—')+'</b></div></div>';
+  return '<details class="stock"><summary><div><span class="scode">'+esc(c.code)+'</span><span class="sname">'+esc(c.name)+'</span><span class="tag">'+esc(c.group||"")+'</span></div><div class="sright">'+esc(lv)+'<span class="pill '+m.status+'">'+label+'</span></div></summary><div class="sbody">'+met
+    +'<h3>預收款證據</h3><ul><li>'+esc(c.prepay)+'</li></ul>'
+    +'<h3>法人 EPS 預估</h3><ul><li>'+Object.keys(c.eps||{}).sort().map(function(k){return esc(k)+' 年 '+fmt(c.eps[k],2)+' 元'}).join('、')+'</li><li>'+esc(c.epsNote||"")+'</li></ul>'
+    +'<h3>風險</h3><ul><li>'+esc(c.risk||"")+'</li></ul>'
+    +(src?'<div class="src">資料來源:'+src+'</div>':'')+'</div></details>';
+}
+function renderScreen(){
+  var live=D.screen||{};
+  var rows=(S.candidates||[]).map(function(c){return {c:c,m:scMetrics(c,live[c.code])}});
+  var rank={ok:0,no:1,wait:2};
+  rows.sort(function(a,b){return rank[a.m.status]-rank[b.m.status]||((a.m.pe==null?1e9:a.m.pe)-(b.m.pe==null?1e9:b.m.pe))});
+  var h='<div class="name">條件資料整理日:'+esc(S.asOf||"—")+'(股價與近四季本益比每日自動更新;預收款與 EPS 預估為人工整理)</div>'
+    +'<div class="cfg">篩選條件:預估本益比 ≤ <input id="scPE" type="number" step="1" value="'+SC_CFG.maxPE+'">倍;距 52 週高點回檔 ≥ <input id="scDrop" type="number" step="5" value="'+SC_CFG.minDrop+'"> %</div>';
+  if(S.note)h+='<div class="gdesc">'+esc(S.note)+'</div>';
+  h+=rows.map(function(r){return scCard(r.c,live[r.c.code])}).join('');
+  document.getElementById("sc").innerHTML=h;
+  document.getElementById("scPE").addEventListener("change",function(e){SC_CFG.maxPE=Number(e.target.value)||SC_CFG.maxPE;renderScreen()});
+  document.getElementById("scDrop").addEventListener("change",function(e){SC_CFG.minDrop=Number(e.target.value)||SC_CFG.minDrop;renderScreen()});
+}
+
+function render(){
+  renderResearch();
+  renderScreen();
+  if(D.updated){
+    var t=new Date(D.updated);
+    var s=isNaN(t)?D.updated:t.toLocaleString("zh-TW",{timeZone:"Asia/Taipei",hour12:false});
+    document.getElementById("updated").textContent="最後更新:"+s+(D.seed?"(示範資料,等待第一次自動更新)":"");
+  }
+  var tw=D.tw||{}, ix=tw.index;
+  var h='';
+  if(ix){
+    h+='<div class="name" style="margin-bottom:8px">'+esc(ix.date)+' 收盤</div><div class="grid">'
+      +indexCard({name:"加權指數",close:ix.close,change:ix.change,pct:ix.pct},true)
+      +'<div class="card big"><div class="name">成交值</div><div class="val">'+(ix.turnover?fmt(ix.turnover/1e8,0)+' 億元':'—')+'</div></div></div>';
+  }else h+='<div class="empty">尚無台股資料。</div>';
+  h+='<h2>自選個股</h2>'+stockTable(tw.stocks,false);
+  h+='<h2>成交值前 5 名</h2>'+stockTable(tw.top,false);
+  document.getElementById("tw").innerHTML=h;
+
+  var us=D.us||{};
+  h='';
+  if(us.indices&&us.indices.length){
+    h+='<div class="name" style="margin-bottom:8px">'+esc(us.date||"")+' 收盤</div><div class="grid">'+us.indices.map(function(x){return indexCard(x,false)}).join('')+'</div>';
+  }else h+='<div class="empty">尚無美股資料。</div>';
+  h+='<h2>自選個股</h2>'+stockTable(us.stocks,true);
+  document.getElementById("us").innerHTML=h;
+
+  if(D.errors&&D.errors.length){
+    document.getElementById("warn").innerHTML='<div class="warn">部分資料這次沒抓到,顯示的是上一次的數字:<br>'+D.errors.map(esc).join('<br>')+'</div>';
+  }
+}
+render();
+document.querySelectorAll(".tabs button").forEach(function(b){b.addEventListener("click",function(){
+  document.querySelectorAll(".tabs button").forEach(function(x){x.classList.toggle("on",x===b)});
+  document.querySelectorAll(".panel").forEach(function(p){p.classList.toggle("on",p.id===b.dataset.t)});
+})});
+</script>
+</body>
+</html>

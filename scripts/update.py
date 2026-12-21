@@ -371,6 +371,42 @@ def yahoo_ohlc(sym="^TWII", rng="2y"):
     return out
 
 
+def yahoo_ohlcv(sym, rng="2y"):
+    """個股日 K + 成交量(股)。回傳 [[日期,開,高,低,收,量]]。"""
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(sym)}?range={rng}&interval=1d"
+    res = json.loads(http_get(url))["chart"]["result"][0]
+    q = res["indicators"]["quote"][0]
+    off = res["meta"].get("gmtoffset", 0)
+    out = []
+    for t, o, h, l, c, v in zip(res["timestamp"], q["open"], q["high"], q["low"], q["close"], q["volume"]):
+        if None in (o, h, l, c):
+            continue
+        d = datetime.fromtimestamp(t + off, timezone.utc).strftime("%Y-%m-%d")
+        out.append([d, round(o, 2), round(h, 2), round(l, 2), round(c, 2), int(v or 0)])
+    if len(out) < 20:
+        raise RuntimeError("資料不足")
+    return out
+
+
+def fetch_kline(codes, old):
+    """科技研究個股近兩年日 K。失敗的股票保留舊資料。"""
+    res = dict(old or {})
+    errs = []
+    for c in codes:
+        last = None
+        for suffix in (".TW", ".TWO"):
+            try:
+                res[c] = yahoo_ohlcv(c + suffix)
+                last = None
+                break
+            except Exception as e:  # noqa: BLE001
+                last = e
+        if last is not None:
+            errs.append(f"K線 {c}: {last}")
+        time.sleep(0.3)
+    return res, errs
+
+
 def month_firsts(n, today=None):
     today = today or datetime.now(TPE).date()
     cur = today.replace(day=1)
@@ -545,6 +581,15 @@ def main():
         errors += herrs
     except Exception as e:  # noqa: BLE001
         errors.append(f"加權指數歷史: {e}")
+
+    kcodes = sorted(set(watch.get("research", [])) | set(watch.get("screen", [])))
+    if kcodes:
+        print("個股 K 線…")
+        try:
+            data["kline"], kerrs = fetch_kline(kcodes, data.get("kline"))
+            errors += kerrs
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"個股K線: {e}")
 
     scodes = watch.get("screen", [])
     if scodes:

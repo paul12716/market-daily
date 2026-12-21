@@ -1,5 +1,5 @@
 window.MARKET_DATA = {
-  "updated": "2026-12-21T20:52:58+08:00",
+  "updated": "2026-12-21T20:56:46+08:00",
   "seed": false,
   "tw": {
     "index": {
@@ -194,7 +194,41 @@ window.MARKET_DATA = {
         "eps": 7.66,
         "eps_period": "2026Q3"
       },
-      "8234": {}
+      "6442": {
+        "close": 942.0,
+        "change": -12.0,
+        "pct": -1.26,
+        "revenue_month": "2026/11",
+        "revenue": 1626628.0,
+        "revenue_yoy": 100.88225632361913,
+        "eps": 34.9,
+        "eps_period": "2026Q3"
+      },
+      "6426": {
+        "close": 245.5,
+        "change": 5.0,
+        "pct": 2.08,
+        "revenue_month": "2026/11",
+        "revenue": 82650.0,
+        "revenue_yoy": 87.13066316480631,
+        "eps": 5.02,
+        "eps_period": "2026Q3"
+      },
+      "8234": {
+        "close": 82.8,
+        "change": 4.4,
+        "pct": 5.61
+      },
+      "4979": {
+        "close": 297.0,
+        "change": 27.0,
+        "pct": 10.0
+      },
+      "3081": {
+        "close": 1580.0,
+        "change": 85.0,
+        "pct": 5.69
+      }
     }
   },
   "us": {

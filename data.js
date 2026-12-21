@@ -1,5 +1,5 @@
 window.MARKET_DATA = {
-  "updated": "2026-12-21T21:33:00+08:00",
+  "updated": "2026-12-21T21:38:26+08:00",
   "seed": false,
   "tw": {
     "index": {
@@ -13,37 +13,37 @@ window.MARKET_DATA = {
       {
         "code": "2330",
         "name": "台積電",
-        "close": 2125.0,
-        "change": 35.0,
-        "pct": 1.67
+        "close": 2195.0,
+        "change": 70.0,
+        "pct": 3.29
       },
       {
         "code": "2317",
         "name": "鴻海",
-        "close": 222.5,
-        "change": 6.5,
-        "pct": 3.01
+        "close": 228.0,
+        "change": 5.5,
+        "pct": 2.47
       },
       {
         "code": "2454",
         "name": "聯發科",
-        "close": 3630.0,
-        "change": 20.0,
-        "pct": 0.55
+        "close": 3830.0,
+        "change": 200.0,
+        "pct": 5.51
       },
       {
         "code": "2382",
         "name": "廣達",
-        "close": 281.0,
-        "change": 10.5,
-        "pct": 3.88
+        "close": 285.5,
+        "change": 4.5,
+        "pct": 1.6
       },
       {
         "code": "2603",
         "name": "長榮",
-        "close": 251.5,
-        "change": -0.5,
-        "pct": -0.2
+        "close": 262.0,
+        "change": 10.5,
+        "pct": 4.17
       }
     ],
     "top": [
@@ -85,8 +85,8 @@ window.MARKET_DATA = {
     ],
     "research": {
       "2395": {
-        "close": 776.0,
-        "change": 70.0,
+        "close": 853.0,
+        "change": 77.0,
         "pct": 9.92,
         "revenue_month": "2026/11",
         "revenue": 11694465.0,
@@ -95,9 +95,9 @@ window.MARKET_DATA = {
         "eps_period": "2026Q3"
       },
       "6166": {
-        "close": 127.0,
-        "change": 11.5,
-        "pct": 9.96,
+        "close": 139.5,
+        "change": 12.5,
+        "pct": 9.84,
         "revenue_month": "2026/11",
         "revenue": 1568776.0,
         "revenue_yoy": 50.69778522355256,
@@ -105,9 +105,9 @@ window.MARKET_DATA = {
         "eps_period": "2026Q3"
       },
       "6414": {
-        "close": 341.5,
-        "change": 27.0,
-        "pct": 8.59,
+        "close": 365.0,
+        "change": 23.5,
+        "pct": 6.88,
         "revenue_month": "2026/11",
         "revenue": 16090647.0,
         "revenue_yoy": 21.692093417652707,
@@ -115,9 +115,9 @@ window.MARKET_DATA = {
         "eps_period": "2026Q3"
       },
       "2330": {
-        "close": 2125.0,
-        "change": 35.0,
-        "pct": 1.67,
+        "close": 2195.0,
+        "change": 70.0,
+        "pct": 3.29,
         "revenue_month": "2026/11",
         "revenue": 561906541.0,
         "revenue_yoy": 63.52851303685409,
@@ -125,9 +125,9 @@ window.MARKET_DATA = {
         "eps_period": "2026Q3"
       },
       "2454": {
-        "close": 3630.0,
-        "change": 20.0,
-        "pct": 0.55,
+        "close": 3830.0,
+        "change": 200.0,
+        "pct": 5.51,
         "revenue_month": "2026/11",
         "revenue": 71505078.0,
         "revenue_yoy": 52.47689765880354,
@@ -135,9 +135,9 @@ window.MARKET_DATA = {
         "eps_period": "2026Q3"
       },
       "3711": {
-        "close": 526.0,
-        "change": -8.0,
-        "pct": -1.5,
+        "close": 548.0,
+        "change": 22.0,
+        "pct": 4.18,
         "revenue_month": "2026/11",
         "revenue": 95029729.0,
         "revenue_yoy": 61.56137554458053,
@@ -145,9 +145,9 @@ window.MARKET_DATA = {
         "eps_period": "2026Q3"
       },
       "3661": {
-        "close": 4585.0,
-        "change": 105.0,
-        "pct": 2.34,
+        "close": 4695.0,
+        "change": 110.0,
+        "pct": 2.4,
         "revenue_month": "2026/11",
         "revenue": 10544618.0,
         "revenue_yoy": 520.8892492473395,
@@ -155,9 +155,9 @@ window.MARKET_DATA = {
         "eps_period": "2026Q3"
       },
       "3037": {
-        "close": 633.0,
-        "change": -23.0,
-        "pct": -3.51,
+        "close": 651.0,
+        "change": 18.0,
+        "pct": 2.84,
         "revenue_month": "2026/11",
         "revenue": 19751418.0,
         "revenue_yoy": 71.13513627790559,
@@ -165,9 +165,9 @@ window.MARKET_DATA = {
         "eps_period": "2026Q3"
       },
       "8046": {
-        "close": 505.0,
-        "change": -34.0,
-        "pct": -6.31,
+        "close": 519.0,
+        "change": 14.0,
+        "pct": 2.77,
         "revenue_month": "2026/11",
         "revenue": 6687764.0,
         "revenue_yoy": 89.22178662453541,
@@ -175,9 +175,9 @@ window.MARKET_DATA = {
         "eps_period": "2026Q3"
       },
       "3189": {
-        "close": 411.0,
-        "change": -35.5,
-        "pct": -7.95,
+        "close": 431.0,
+        "change": 20.0,
+        "pct": 4.87,
         "revenue_month": "2026/11",
         "revenue": 5472054.0,
         "revenue_yoy": 55.39502519322664,
@@ -185,9 +185,9 @@ window.MARKET_DATA = {
         "eps_period": "2026Q3"
       },
       "4958": {
-        "close": 294.0,
-        "change": -15.0,
-        "pct": -4.85,
+        "close": 295.0,
+        "change": 1.0,
+        "pct": 0.34,
         "revenue_month": "2026/11",
         "revenue": 25745025.0,
         "revenue_yoy": 42.07447852039604,
@@ -195,9 +195,9 @@ window.MARKET_DATA = {
         "eps_period": "2026Q3"
       },
       "6442": {
-        "close": 942.0,
-        "change": -12.0,
-        "pct": -1.26,
+        "close": 1010.0,
+        "change": 68.0,
+        "pct": 7.22,
         "revenue_month": "2026/11",
         "revenue": 1626628.0,
         "revenue_yoy": 100.88225632361913,
@@ -205,9 +205,9 @@ window.MARKET_DATA = {
         "eps_period": "2026Q3"
       },
       "6426": {
-        "close": 245.5,
-        "change": 5.0,
-        "pct": 2.08,
+        "close": 270.0,
+        "change": 24.5,
+        "pct": 9.98,
         "revenue_month": "2026/11",
         "revenue": 82650.0,
         "revenue_yoy": 87.13066316480631,
@@ -215,9 +215,9 @@ window.MARKET_DATA = {
         "eps_period": "2026Q3"
       },
       "4576": {
-        "close": 288.0,
-        "change": 26.0,
-        "pct": 9.92,
+        "close": 311.0,
+        "change": 23.0,
+        "pct": 7.99,
         "revenue_month": "2026/11",
         "revenue": 428583.0,
         "revenue_yoy": 84.0241310461796,
@@ -225,9 +225,9 @@ window.MARKET_DATA = {
         "eps_period": "2026Q3"
       },
       "2049": {
-        "close": 348.0,
-        "change": 27.5,
-        "pct": 8.58,
+        "close": 382.5,
+        "change": 34.5,
+        "pct": 9.91,
         "revenue_month": "2026/11",
         "revenue": 2902272.0,
         "revenue_yoy": 32.99551422785743,
@@ -235,9 +235,9 @@ window.MARKET_DATA = {
         "eps_period": "2026Q3"
       },
       "2359": {
-        "close": 116.0,
-        "change": 10.5,
-        "pct": 9.95,
+        "close": 120.0,
+        "change": 4.0,
+        "pct": 3.45,
         "revenue_month": "2026/11",
         "revenue": 503350.0,
         "revenue_yoy": 44.12023237902175,
@@ -245,9 +245,9 @@ window.MARKET_DATA = {
         "eps_period": "2026Q3"
       },
       "7765": {
-        "close": 516.0,
-        "change": 9.0,
-        "pct": 1.78,
+        "close": 567.0,
+        "change": 51.0,
+        "pct": 9.88,
         "revenue_month": "2026/11",
         "revenue": 232355.0,
         "revenue_yoy": 29.990992855824153,
@@ -255,9 +255,9 @@ window.MARKET_DATA = {
         "eps_period": "2026Q3"
       },
       "2313": {
-        "close": 187.0,
-        "change": 1.0,
-        "pct": 0.54,
+        "close": 180.0,
+        "change": -7.0,
+        "pct": -3.74,
         "revenue_month": "2026/11",
         "revenue": 8279072.0,
         "revenue_yoy": 22.70889195234389,
@@ -265,9 +265,9 @@ window.MARKET_DATA = {
         "eps_period": "2026Q3"
       },
       "6285": {
-        "close": 252.0,
-        "change": -3.5,
-        "pct": -1.37,
+        "close": 277.0,
+        "change": 25.0,
+        "pct": 9.92,
         "revenue_month": "2026/11",
         "revenue": 16451307.0,
         "revenue_yoy": 98.15210440690198,
@@ -275,9 +275,9 @@ window.MARKET_DATA = {
         "eps_period": "2026Q3"
       },
       "2485": {
-        "close": 30.95,
-        "change": -2.3,
-        "pct": -6.92,
+        "close": 34.0,
+        "change": 3.05,
+        "pct": 9.85,
         "revenue_month": "2026/11",
         "revenue": 166859.0,
         "revenue_yoy": -23.4788311259493,
@@ -353,8 +353,29 @@ window.MARKET_DATA = {
         "close": 1600.0,
         "change": -40.0,
         "pct": -2.44
+      },
+      "2376": {
+        "close": 238.0,
+        "change": 0.0,
+        "pct": 0.0
+      },
+      "2382": {
+        "close": 285.5,
+        "change": 4.5,
+        "pct": 1.6
+      },
+      "3131": {
+        "close": 1250.0,
+        "change": 95.0,
+        "pct": 8.23
+      },
+      "6187": {
+        "close": 705.0,
+        "change": -3.0,
+        "pct": -0.42
       }
-    }
+    },
+    "stocks_date": "2026-12-18"
   },
   "us": {
     "date": "2026-12-18",

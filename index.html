@@ -113,7 +113,7 @@ function stockCard(s,L){
   if(L){
     var parts=[];
     if(L.revenue_yoy!=null)parts.push('最新月營收('+esc(L.revenue_month||"")+')年增 <span class="'+cls(L.revenue_yoy)+'">'+sgn(L.revenue_yoy,1)+'%</span>');
-    if(L.eps!=null)parts.push('證交所最新單季 EPS('+esc(L.eps_period||"")+'):'+fmt(L.eps,2)+' 元');
+    if(L.eps!=null)parts.push('官方最新累計 EPS(至'+esc(L.eps_period||"")+'):'+fmt(L.eps,2)+' 元');
     if(parts.length)live='<div class="live">'+parts.map(function(p){return '<span>'+p+'</span>'}).join('')+'</div>';
   }
   var src=(s.sources||[]).map(function(x){return '<a href="'+esc(safeUrl(x.u))+'" target="_blank" rel="noopener noreferrer">'+esc(x.t)+'</a>'}).join(' · ');

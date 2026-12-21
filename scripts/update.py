@@ -195,7 +195,8 @@ def parse_eps(raw, codes):
         ke = find_key(r, "基本每股盈餘")
         if not ke:
             continue
-        y, q = r.get("年度"), r.get("季別")
+        ky_, kq_ = find_key(r, "年度") or find_key(r, "Year"), find_key(r, "季")
+        y, q = r.get(ky_) if ky_ else None, r.get(kq_) if kq_ else None
         period = f"{int(y) + 1911}Q{q}" if str(y).isdigit() and q else None
         out[code] = {"eps": num(r.get(ke)), "eps_period": period}
     return out
@@ -220,6 +221,14 @@ def fetch_tw_fundamentals(codes):
         for c, v in t.items():
             res[c].update(v)
         errs += terrs
+        # 櫃買資料沒標示季別時,沿用證交所資料的期別(同一個申報期)
+        from collections import Counter
+        per = Counter(v["eps_period"] for v in res.values() if v.get("eps_period"))
+        if per:
+            top = per.most_common(1)[0][0]
+            for v in res.values():
+                if v.get("eps") is not None and not v.get("eps_period"):
+                    v["eps_period"] = top
     return res, errs
 
 

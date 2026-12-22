@@ -21,6 +21,7 @@ from urllib.parse import quote
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_FILE = os.path.join(ROOT, "data.js")
+RESEARCH_FILE = os.path.join(ROOT, "research.js")
 WATCH_FILE = os.path.join(ROOT, "watchlist.json")
 TPE = timezone(timedelta(hours=8))
 UA = {"User-Agent": "Mozilla/5.0 (compatible; market-daily/1.0)"}
@@ -559,6 +560,139 @@ def fetch_candidates(exclude, top_n=60, min_rev=100000, min_val=0.8):
     return res, {c: kl[c] for c in keep if c in kl}, errs + ferrs
 
 
+# ---------- 族群強弱(用成交資料自動算,不看新聞) ----------
+IND_NAMES = {"01": "水泥", "02": "食品", "03": "塑膠", "04": "紡織", "05": "電機機械", "06": "電器電纜",
+             "08": "玻璃陶瓷", "09": "造紙", "10": "鋼鐵", "11": "橡膠", "12": "汽車", "14": "建材營造",
+             "15": "航運", "16": "觀光餐旅", "17": "金融保險", "18": "貿易百貨", "20": "其他", "21": "化學",
+             "22": "生技醫療", "23": "油電燃氣", "24": "半導體", "25": "電腦週邊", "26": "光電",
+             "27": "通信網路", "28": "電子零組件", "29": "電子通路", "30": "資訊服務", "31": "其他電子",
+             "35": "綜合", "36": "運動休閒", "37": "居家生活"}
+
+
+def ind_name(v):
+    v = str(v or "").strip()
+    if v in IND_NAMES:
+        return IND_NAMES[v]
+    return v[:-1] if v.endswith("業") and len(v) > 2 else (v or "其他")
+
+
+def fetch_all_quotes(date_iso):
+    """證交所某日全部上市個股收盤(MI_INDEX)。回傳 {代號: {name,close,pct,value(元)}}。"""
+    d = date_iso.replace("-", "")
+    urls = [f"https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date={d}&type=ALLBUT0999&response=json",
+            f"https://www.twse.com.tw/exchangeReport/MI_INDEX?response=json&date={d}&type=ALLBUT0999"]
+    last = None
+    for u in urls:
+        try:
+            j = json.loads(http_get(u))
+            tables = j.get("tables") or ([{"fields": j.get("fields9"), "data": j.get("data9")}] if j.get("data9") else [])
+            for t in tables:
+                f = t.get("fields") or []
+                if "證券代號" in f and "收盤價" in f and "成交金額" in f:
+                    ix = {n: f.index(n) for n in f}
+                    out = {}
+                    for r in t.get("data") or []:
+                        code = str(r[ix["證券代號"]]).strip()
+                        if not (len(code) == 4 and code.isdigit()):
+                            continue
+                        close = num(r[ix["收盤價"]])
+                        diff = num(r[ix["漲跌價差"]]) if "漲跌價差" in ix else None
+                        sg = str(r[ix["漲跌(+/-)"]]) if "漲跌(+/-)" in ix else ""
+                        if diff is None or close is None or not close:
+                            continue
+                        if "-" in sg or "green" in sg:
+                            diff = -abs(diff)
+                        else:
+                            diff = abs(diff)
+                        prev = close - diff
+                        if prev <= 0:
+                            continue
+                        out[code] = {"name": str(r[ix["證券名稱"]]).strip(), "close": close,
+                                     "pct": round(diff / prev * 100, 2), "value": num(r[ix["成交金額"]]) or 0}
+                    if out:
+                        return out
+        except Exception as e:  # noqa: BLE001
+            last = e
+    raise RuntimeError(f"MI_INDEX {d}: {last}")
+
+
+def industry_map():
+    raw = json.loads(http_get("https://openapi.twse.com.tw/v1/opendata/t187ap05_L"))
+    m = {}
+    for r in raw:
+        code = str(r.get("公司代號") or "").strip()
+        k = find_key(r, "產業別")
+        if code and k:
+            m[code] = ind_name(r.get(k))
+    return m
+
+
+def group_strength(kline, groups):
+    """我的研究主題:用日 K 算 1/5/20 日平均報酬、量比、站上月線家數。"""
+    out = []
+    for g in groups:
+        rows = []
+        for st in g.get("stocks", []):
+            k = kline.get(st["code"])
+            if not k or len(k) < 22:
+                continue
+            c = [r[4] for r in k]
+            v = [r[5] for r in k]
+            ma20 = sum(c[-20:]) / 20
+            rows.append({"code": st["code"], "name": st["name"], "r1": (c[-1] / c[-2] - 1) * 100,
+                         "r5": (c[-1] / c[-6] - 1) * 100, "r20": (c[-1] / c[-21] - 1) * 100,
+                         "vr": (sum(v[-5:]) / 5) / max(sum(v[-20:]) / 20, 1), "above": c[-1] > ma20})
+        if rows:
+            n = len(rows)
+            out.append({"id": g["id"], "name": g["name"], "n": n,
+                        "r1": round(sum(x["r1"] for x in rows) / n, 2), "r5": round(sum(x["r5"] for x in rows) / n, 1),
+                        "r20": round(sum(x["r20"] for x in rows) / n, 1),
+                        "vr": round(sum(x["vr"] for x in rows) / n, 2), "above": sum(1 for x in rows if x["above"]),
+                        "stocks": [{"code": x["code"], "name": x["name"], "r1": round(x["r1"], 2)} for x in rows]})
+    out.sort(key=lambda g: g["r5"], reverse=True)
+    return out
+
+
+def fetch_strength(date_iso, old):
+    """依證交所當日全部上市個股成交資料,算各產業強弱與強勢個股。"""
+    quotes = fetch_all_quotes(date_iso)
+    imap = industry_map()
+    total_val = sum(q["value"] for q in quotes.values()) or 1
+    inds = {}
+    for code, q in quotes.items():
+        inds.setdefault(imap.get(code, "其他"), []).append((code, q))
+    rows = []
+    for name, items in inds.items():
+        n = len(items)
+        if n < 5:
+            continue
+        val = sum(q["value"] for _, q in items)
+        avg = sum(q["pct"] for _, q in items) / n
+        wavg = sum(q["pct"] * q["value"] for _, q in items) / val if val else 0
+        top = sorted(items, key=lambda x: x[1]["value"], reverse=True)[:3]
+        rows.append({"name": name, "n": n, "avg": round(avg, 2), "wavg": round(wavg, 2),
+                     "up": sum(1 for _, q in items if q["pct"] > 0), "limit": sum(1 for _, q in items if q["pct"] >= 9.5),
+                     "value": round(val / 1e8, 1), "share": round(val / total_val * 100, 1),
+                     "top": [{"code": c, "name": q["name"], "pct": q["pct"]} for c, q in top]})
+    hist = dict((old or {}).get("hist") or {})
+    hist[date_iso] = {r["name"]: r["avg"] for r in rows}
+    for d in sorted(hist)[:-30]:
+        hist.pop(d, None)
+    days = sorted(hist)[-5:]
+    for r in rows:
+        r["r5"] = round(sum(hist[d].get(r["name"], 0) for d in days), 1)
+        r["days5"] = len(days)
+    rows.sort(key=lambda r: r["wavg"], reverse=True)
+    hot = sorted(((c, q) for c, q in quotes.items() if q["value"] >= 1e8 and q["pct"] >= 5),
+                 key=lambda x: x[1]["pct"], reverse=True)[:30]
+    hot_rows = [{"code": c, "name": q["name"], "ind": imap.get(c, "其他"), "close": q["close"], "pct": q["pct"],
+                 "value": round(q["value"] / 1e8, 1)} for c, q in hot]
+    return {"date": date_iso, "n": len(quotes), "up": sum(1 for q in quotes.values() if q["pct"] > 0),
+            "down": sum(1 for q in quotes.values() if q["pct"] < 0),
+            "limit": sum(1 for q in quotes.values() if q["pct"] >= 9.5), "industries": rows, "hot": hot_rows,
+            "hist": hist}
+
+
 def month_firsts(n, today=None):
     today = today or datetime.now(TPE).date()
     cur = today.replace(day=1)
@@ -770,6 +904,20 @@ def main():
             data["candidates"], data["cand_kline"] = cres, ckl
     except Exception as e:  # noqa: BLE001
         errors.append(f"候選名單: {e}")
+
+    print("族群強弱…")
+    try:
+        if idx_date:
+            st = fetch_strength(idx_date, data.get("strength"))
+            try:
+                rj = open(RESEARCH_FILE, encoding="utf-8").read()
+                groups = json.loads(rj[rj.index("{"):rj.rindex("}") + 1]).get("groups", [])
+            except Exception:  # noqa: BLE001
+                groups = []
+            st["groups"] = group_strength(data.get("kline") or {}, groups)
+            data["strength"] = st
+    except Exception as e:  # noqa: BLE001
+        errors.append(f"族群強弱: {e}")
 
     scodes = watch.get("screen", [])
     if scodes:

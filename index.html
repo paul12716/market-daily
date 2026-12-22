@@ -75,12 +75,14 @@ details.stock summary::-webkit-details-marker{display:none}
   <button class="on" data-t="tw">台股</button>
   <button data-t="us">美股</button>
   <button data-t="rs">科技研究</button>
+  <button data-t="st">強勢族群</button>
   <button data-t="cd">候選名單</button>
   <button data-t="sc">預收款×估值</button>
 </div>
 <div id="tw" class="panel on"></div>
 <div id="us" class="panel"></div>
 <div id="rs" class="panel"></div>
+<div id="st" class="panel"></div>
 <div id="cd" class="panel"></div>
 <div id="sc" class="panel"></div>
 <div id="warn"></div>
@@ -335,6 +337,24 @@ function candCard(r){
     +'<div class="live">'+parts.map(function(p){return '<span>'+p+'</span>'}).join('')+'</div>'
     +'<div class="kslot" data-code="'+esc(r.code)+'"></div></div></details>';
 }
+function renderStrength(){
+  var S=D.strength, el=document.getElementById("st");
+  if(!S||!S.industries){el.innerHTML='<div class="empty">族群強弱還沒有資料。等 GitHub 自動更新跑完一次後重新整理。</div>';return}
+  var h='<div class="gdesc"><b>'+esc(S.date)+' 收盤</b>,證交所上市 '+S.n+' 檔:上漲 '+S.up+'、下跌 '+S.down+'、漲停 '+S.limit+'。<br>完全由成交資料自動計算,<b>不看新聞</b>;只含上市股票(上櫃股票沒有算進產業統計)。產業分類是證交所的粗分類,光通訊、機器人這類題材要看下方「我的主題」。</div>';
+  h+='<h2>① 產業強弱(依成交值加權漲幅)</h2><div class="card"><table><tr><th style="text-align:left">產業</th><th>當日</th><th>近5日</th><th>漲停</th><th>上漲家</th><th>成交占比</th></tr>'
+   +S.industries.slice(0,14).map(function(r){return '<tr><td style="text-align:left">'+esc(r.name)+'<div class="legend" style="margin:0">'+r.top.map(function(t){return esc(t.name)+' '+sgn(t.pct,1)+'%'}).join('、')+'</div></td><td class="'+cls(r.wavg)+'">'+sgn(r.wavg,2)+'%</td><td class="'+cls(r.r5)+'">'+sgn(r.r5,1)+'%'+(r.days5<5?'*':'')+'</td><td>'+r.limit+'</td><td>'+r.up+'/'+r.n+'</td><td>'+fmt(r.share,1)+'%</td></tr>'}).join('')+'</table></div>';
+  h+='<div class="legend">近 5 日是每日產業平均漲幅相加(網站開始記錄後逐日累積,標 * 表示記錄不足 5 天)。成交占比是該產業占全部上市股票成交金額。</div>';
+  if(S.groups&&S.groups.length){
+    h+='<h2>② 我的主題強弱(科技研究清單)</h2><div class="card"><table><tr><th style="text-align:left">主題</th><th>1日</th><th>5日</th><th>20日</th><th>量比</th><th>月線上</th></tr>'
+     +S.groups.map(function(g){return '<tr><td style="text-align:left">'+esc(g.name)+'<div class="legend" style="margin:0">'+g.stocks.map(function(t){return esc(t.name)+' '+sgn(t.r1,1)+'%'}).join('、')+'</div></td><td class="'+cls(g.r1)+'">'+sgn(g.r1,2)+'%</td><td class="'+cls(g.r5)+'">'+sgn(g.r5,1)+'%</td><td class="'+cls(g.r20)+'">'+sgn(g.r20,1)+'%</td><td>'+fmt(g.vr,2)+'</td><td>'+g.above+'/'+g.n+'</td></tr>'}).join('')+'</table></div>'
+     +'<div class="legend">各檔簡單平均;依 5 日報酬排序。量比 = 近 5 日均量 ÷ 近 20 日均量(&gt;1 表示放量)。月線上 = 收盤站上 20 日均線的家數。</div>';
+  }
+  if(S.hot&&S.hot.length){
+    h+='<h2>③ 當日強勢個股(漲 ≥5% 且成交 ≥1 億)</h2><div class="card"><table><tr><th style="text-align:left">個股</th><th>收盤</th><th>漲幅</th><th>成交(億)</th></tr>'
+     +S.hot.map(function(r){return '<tr><td style="text-align:left">'+esc(r.code+' '+r.name)+' <span class="tag">'+esc(r.ind)+'</span></td><td>'+fmt(r.close,2)+'</td><td class="'+cls(r.pct)+'">'+sgn(r.pct,2)+'%</td><td>'+fmt(r.value,1)+'</td></tr>'}).join('')+'</table></div>';
+  }
+  el.innerHTML=h;
+}
 function renderCand(){
   var C=D.candidates, el=document.getElementById("cd");
   if(!C||!C.growth){el.innerHTML='<div class="empty">候選名單還沒有資料。等 GitHub 自動更新跑完一次後重新整理。</div>';return}
@@ -348,6 +368,7 @@ window.addEventListener("resize",function(){CHARTS.forEach(function(f){f()})});
 
 function render(){
   renderResearch();
+  renderStrength();
   renderCand();
   renderScreen();
   if(D.updated){

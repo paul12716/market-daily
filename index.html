@@ -347,7 +347,7 @@ function renderStrength(){
   if(S.groups&&S.groups.length){
     h+='<h2>② 我的主題強弱(科技研究清單)</h2><div class="card"><table><tr><th style="text-align:left">主題</th><th>1日</th><th>5日</th><th>20日</th><th>量比</th><th>月線上</th></tr>'
      +S.groups.map(function(g){return '<tr><td style="text-align:left">'+esc(g.name)+'<div class="legend" style="margin:0">'+g.stocks.map(function(t){return esc(t.name)+' '+sgn(t.r1,1)+'%'}).join('、')+'</div></td><td class="'+cls(g.r1)+'">'+sgn(g.r1,2)+'%</td><td class="'+cls(g.r5)+'">'+sgn(g.r5,1)+'%</td><td class="'+cls(g.r20)+'">'+sgn(g.r20,1)+'%</td><td>'+fmt(g.vr,2)+'</td><td>'+g.above+'/'+g.n+'</td></tr>'}).join('')+'</table></div>'
-     +'<div class="legend">各檔簡單平均;依 5 日報酬排序。量比 = 近 5 日均量 ÷ 近 20 日均量(&gt;1 表示放量)。月線上 = 收盤站上 20 日均線的家數。</div>';
+     +'<div class="legend">各檔簡單平均;依 5 日報酬排序。報酬算到最新一根日 K('+esc((S.groups[0]&&S.groups[0].asof)||'')+'),若這個日期是今天,代表是盤中數字(尚未收盤)。量比 = 近 5 日均量 ÷ 近 20 日均量(&gt;1 表示放量)。月線上 = 收盤站上 20 日均線的家數。</div>';
   }
   if(S.hot&&S.hot.length){
     h+='<h2>③ 當日強勢個股(漲 ≥5% 且成交 ≥1 億)</h2><div class="card"><table><tr><th style="text-align:left">個股</th><th>收盤</th><th>漲幅</th><th>成交(億)</th></tr>'

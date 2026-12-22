@@ -650,6 +650,8 @@ def group_strength(kline, groups):
                         "vr": round(sum(x["vr"] for x in rows) / n, 2), "above": sum(1 for x in rows if x["above"]),
                         "stocks": [{"code": x["code"], "name": x["name"], "r1": round(x["r1"], 2)} for x in rows]})
     out.sort(key=lambda g: g["r5"], reverse=True)
+    for g in out:
+        g["asof"] = max((kline[x["code"]][-1][0] for x in g["stocks"] if x["code"] in kline), default=None)
     return out
 
 

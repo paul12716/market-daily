@@ -362,9 +362,10 @@ function pvCard(r){
   var grp=pvGroup(r.code);
   var note=ev?'<div class="legend" style="margin:4px 0 0"><b>事件面:</b>'+esc(ev.note)+(ev.src?' <a href="'+esc(ev.src)+'" target="_blank" rel="noopener">來源</a>':'')+'</div>'
     :'<div class="legend" style="margin:4px 0 0">事件面:未對照到事件'+(grp?'(屬於研究主題「'+esc(grp)+'」)':'')+'</div>';
-  return '<div class="card" style="margin-bottom:8px"><div class="name"><span class="scode">'+esc(r.code)+'</span> '+esc(r.name)+' <span class="tag">'+esc(r.ind||'')+(r.mkt==="櫃"?' · 上櫃':(r.mkt?' · 上市':''))+'</span> '+r.tags.map(function(t){return '<span class="tag">'+esc(t)+'</span>'}).join(' ')+'</div>'
+  return '<div class="card" style="margin-bottom:8px"><div class="name"><span class="scode">'+esc(r.code)+'</span> '+esc(pvName(r))+' <span class="tag">'+esc(r.ind||'')+(r.mkt==="櫃"?' · 上櫃':(r.mkt?' · 上市':''))+'</span> '+r.tags.map(function(t){return '<span class="tag">'+esc(t)+'</span>'}).join(' ')+'</div>'
    +'<div class="live"><span>收 '+fmt(r.close,2)+' <b class="'+cls(r.pct)+'">'+sgn(r.pct,2)+'%</b></span><span>量比(當日) '+fmt(r.vr1,2)+'</span><span>量比(5日) '+fmt(r.vr5,2)+'</span><span>5日 '+sgn(r.ret5,1)+'%</span><span>20日 '+sgn(r.ret20,1)+'%</span><span>距20日線 '+sgn(r.bias20,1)+'%</span><span>20日振幅 '+fmt(r.rng20,1)+'%</span><span>20日均成交 '+fmt(r.val20,1)+' 億</span></div>'+note+'</div>';
 }
+function pvName(r){if(r.name&&r.name!==r.code)return r.name;var g=((window.RESEARCH||{}).groups||[]);for(var i=0;i<g.length;i++)for(var j=0;j<g[i].stocks.length;j++)if(g[i].stocks[j].code===r.code)return g[i].stocks[j].name;return r.code}
 function pvGroup(code){
   var g=((window.RESEARCH||{}).groups||[]);
   for(var i=0;i<g.length;i++){for(var j=0;j<g[i].stocks.length;j++){if(g[i].stocks[j].code===code)return g[i].name}}

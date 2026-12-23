@@ -523,7 +523,7 @@ def pv_signals(rows):
     breakout = c[-1] > prior_hi and sig["pct"] > 0 and sig["vr1"] >= 1.5
     if breakout:
         tags.append("放量突破20日高")
-    if rng <= 25 and sig["above20"] and sig["ma20_up"] and sig["vr5"] >= 1.3 and sig["ret20"] <= 20 and not breakout:
+    if rng <= 25 and sig["above20"] and sig["ma20_up"] and sig["vr5"] >= 1.3 and sig["ret20"] <= 20 and sig["pct"] > -2 and not breakout:
         tags.append("盤整後量增轉強")
     sig["tags"] = tags
     # 已經漲很多的,標成追高風險而不是起漲

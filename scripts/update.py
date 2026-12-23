@@ -492,6 +492,110 @@ def kline_stats(rows):
     }
 
 
+# ---------- 價量訊號(自動篩選,純技術面) ----------
+def pv_signals(rows):
+    """由日 K 算價量訊號。rows=[[日期,開,高,低,收,量]];資料不足回傳 None。"""
+    if len(rows) < 61:
+        return None
+    c = [r[4] for r in rows]
+    h = [r[2] for r in rows]
+    lo = [r[3] for r in rows]
+    v = [r[5] for r in rows]
+    ma20 = sum(c[-20:]) / 20
+    ma60 = sum(c[-60:]) / 60
+    v20 = sum(v[-21:-1]) / 20            # 不含今日的 20 日均量
+    if v20 <= 0:
+        return None
+    val20 = sum(r[4] * r[5] for r in rows[-20:]) / 20 / 1e8
+    prior_hi = max(h[-21:-1])
+    prior_lo = min(lo[-21:-1])
+    rng = (prior_hi - prior_lo) / c[-1] * 100          # 前 20 日(不含今日)振幅 %
+    v5 = sum(v[-5:]) / 5
+    sig = {
+        "close": c[-1], "pct": round((c[-1] / c[-2] - 1) * 100, 2), "date": rows[-1][0],
+        "ret5": round((c[-1] / c[-6] - 1) * 100, 1), "ret20": round((c[-1] / c[-21] - 1) * 100, 1),
+        "bias20": round((c[-1] / ma20 - 1) * 100, 1), "off_hi": round((c[-1] / max(h[-60:]) - 1) * 100, 1),
+        "vr1": round(v[-1] / v20, 2), "vr5": round(v5 / v20, 2), "rng20": round(rng, 1),
+        "val20": round(val20, 2), "above20": c[-1] > ma20, "above60": c[-1] > ma60,
+        "ma20_up": ma20 > sum(c[-21:-1]) / 20,
+    }
+    tags = []
+    breakout = c[-1] > prior_hi and sig["pct"] > 0 and sig["vr1"] >= 1.5
+    if breakout:
+        tags.append("放量突破20日高")
+    if rng <= 25 and sig["above20"] and sig["ma20_up"] and sig["vr5"] >= 1.3 and sig["ret20"] <= 20 and not breakout:
+        tags.append("盤整後量增轉強")
+    sig["tags"] = tags
+    # 已經漲很多的,標成追高風險而不是起漲
+    sig["extended"] = sig["ret20"] > 40 or sig["bias20"] > 15
+    return sig
+
+
+def fetch_pv(klines, exclude_codes, max_new=350, min_val=1.0):
+    """價量訊號:先用已經有的 K 線,再補科技類月營收 ≥1 億元的公司(依營收大到小,最多 max_new 檔)。"""
+    errs = []
+    names = {}
+    pool = []
+    try:
+        rows = []
+        try:
+            rows += cand_rows(json.loads(http_get("https://openapi.twse.com.tw/v1/opendata/t187ap05_L")), "市")
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"價量訊號(上市名單): {e}")
+        raw, _n, err = _tpex_rows(TPEX_REV)
+        if raw is None:
+            errs.append(f"價量訊號(上櫃名單): {err}")
+        else:
+            rows += cand_rows(raw, "櫃")
+        for r in rows:
+            names[r["code"]] = r
+        pool = sorted([r for r in rows if r["rev"] and r["rev"] >= 100000], key=lambda r: r["rev"], reverse=True)
+    except Exception as e:  # noqa: BLE001
+        errs.append(f"價量訊號名單: {e}")
+    out = {}
+    kl = {}
+    for src in klines:
+        for c, rr in (src or {}).items():
+            if rr and c not in kl:
+                kl[c] = rr
+    n_new = 0
+    for r in pool:
+        if r["code"] in kl or n_new >= max_new:
+            continue
+        for suf in ((".TWO", ".TW") if r["mkt"] == "櫃" else (".TW", ".TWO")):
+            try:
+                kl[r["code"]] = yahoo_ohlcv(r["code"] + suf, "1y")
+                break
+            except Exception:  # noqa: BLE001
+                continue
+        n_new += 1
+        time.sleep(0.2)
+    for c, rr in kl.items():
+        try:
+            sg = pv_signals(rr)
+        except Exception:  # noqa: BLE001
+            continue
+        if not sg or sg["val20"] < min_val:
+            continue
+        meta = names.get(c, {})
+        sg["name"] = meta.get("name") or c
+        sg["ind"] = meta.get("ind") or ""
+        sg["mkt"] = meta.get("mkt") or ""
+        out[c] = sg
+    hit = [dict(code=c, **v) for c, v in out.items() if v["tags"]]
+    early = sorted([x for x in hit if not x["extended"]], key=lambda x: (len(x["tags"]), x["vr5"]), reverse=True)[:25]
+    ext = sorted([x for x in hit if x["extended"]], key=lambda x: x["ret20"], reverse=True)[:15]
+    idx_dates = sorted({v["date"] for v in out.values()})
+    res = {
+        "asof": idx_dates[-1] if idx_dates else "", "n": len(out), "early": early, "extended": ext,
+        "criteria": "全部是價量條件,不看基本面與新聞。放量突破:收盤創近 20 日新高(不含當日)、當日上漲、成交量 ≥ 前 20 日均量 1.5 倍。"
+                    "盤整後量增轉強:前 20 日振幅 ≤25%、收盤在 20 日線上且 20 日線上彎、近 5 日均量 ≥ 前 20 日均量 1.3 倍、20 日漲幅 ≤20%。"
+                    "20 日漲幅 >40% 或距 20 日線 >15% 者歸入「已大漲」。範圍:科技類且月營收 ≥1 億元、20 日均成交值 ≥1 億元,加上研究清單與候選名單。",
+    }
+    return res, errs
+
+
+
 def fetch_candidates(exclude, top_n=60, min_rev=100000, min_val=0.8):
     """用官方月營收資料找出科技股中營收成長快、但不在研究清單內的公司。"""
     errs = []
@@ -906,6 +1010,15 @@ def main():
             data["candidates"], data["cand_kline"] = cres, ckl
     except Exception as e:  # noqa: BLE001
         errors.append(f"候選名單: {e}")
+
+    print("價量訊號…")
+    try:
+        pvres, pverrs = fetch_pv([data.get("kline"), data.get("cand_kline")], None)
+        errors += pverrs
+        if pvres and pvres["n"]:
+            data["pv"] = pvres
+    except Exception as e:  # noqa: BLE001
+        errors.append(f"價量訊號: {e}")
 
     print("族群強弱…")
     try:
